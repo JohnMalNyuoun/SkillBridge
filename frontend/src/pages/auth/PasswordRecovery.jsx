@@ -79,7 +79,7 @@ const PasswordRecovery = ({ accountType, loginPath }) => {
       justifyContent: 'center',
       padding: '24px 16px'
     }}>
-      <div style={{ width: '100%', maxWidth: '400px', padding: '32px 20px', marginTop: '24px' }}>
+      <div className="fh-auth-card" style={{ width: '100%', maxWidth: '400px', padding: '32px 20px', marginTop: '24px' }}>
         <div style={{ textAlign: 'center', marginBottom: '32px' }}>
           <h1 style={{ fontSize: '2rem', fontWeight: 900, color: 'var(--fb-blue)' }}>SkillBridge</h1>
           <p style={{ color: 'var(--text-muted)', marginTop: '4px' }}>Reset your password</p>

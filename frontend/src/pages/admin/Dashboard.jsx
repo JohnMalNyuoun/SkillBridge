@@ -12,6 +12,9 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [entityFilter, setEntityFilter] = useState('all');
+  const [actionFilter, setActionFilter] = useState('all');
+  const [statsError, setStatsError] = useState('');
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -20,6 +23,7 @@ const Dashboard = () => {
         setStats(res.data.data);
       } catch (err) {
         console.error(err);
+        setStatsError(err.response?.data?.message || 'Platform metrics could not be loaded.');
       } finally {
         setLoading(false);
       }
@@ -51,53 +55,65 @@ const Dashboard = () => {
   if (loading) return <Loader />;
 
   const statCards = [
-    { label: `Users (${stats?.totalYouth || 0})`, value: stats?.totalYouth, link: '/admin/users' },
-    { label: `Organisations (${stats?.totalOrganisations || 0})`, value: stats?.totalOrganisations, link: '/admin/organisations' },
-    { label: 'Pending Approval', value: stats?.pendingOrganisations, link: '/admin/organisations?status=pending' }
+    { label: 'Registered youth', value: stats?.totalYouth ?? '—', link: '/admin/users' },
+    { label: 'Published courses', value: stats?.publishedCourses ?? '—', link: '/admin/courses' },
+    {
+      label: 'Applications received',
+      value: stats?.totalApplications ?? '—',
+      sub: posthog?.configured
+        ? `View-to-application conversion: ${posthog.conversion?.ratePct ?? 0}% (30 days)`
+        : 'Conversion metrics unavailable',
+      link: '/admin/courses'
+    }
   ];
 
   const quickActions = [
     {
       title: 'Review Organisations',
-      desc: 'Approve or reject pending organisations',
+      desc: `${stats?.pendingOrganisations ?? '—'} pending organisation approvals`,
       link: '/admin/organisations',
-      urgent: stats?.pendingOrganisations > 0
+      urgent: (stats?.pendingOrganisations || 0) > 0,
+      entity: 'organisations'
     },
     {
       title: 'Monitor Courses',
       desc: 'View and manage all posted courses',
       link: '/admin/courses',
-      urgent: false
+      urgent: false,
+      entity: 'courses'
     },
     {
       title: `Youth Profiles (${stats?.totalYouth || 0})`,
       desc: 'View and manage all youth profiles',
       link: '/admin/users',
-      urgent: false
+      urgent: false,
+      entity: 'users'
     },
     {
       title: `Organisations (${stats?.totalOrganisations || 0})`,
       desc: 'View and manage organisation profiles',
       link: '/admin/organisations',
-      urgent: false
+      urgent: false,
+      entity: 'organisations'
     }
   ];
 
   const q = searchTerm.trim().toLowerCase();
-  const filteredStatCards = q
-    ? statCards.filter((item) => item.label.toLowerCase().includes(q))
-    : statCards;
-  const filteredActions = q
-    ? quickActions.filter((item) => `${item.title} ${item.desc}`.toLowerCase().includes(q))
-    : quickActions;
+  const filteredActions = quickActions.filter((item) => {
+    const matchesEntity = entityFilter === 'all' || item.entity === entityFilter;
+    const matchesAction = actionFilter === 'all'
+      || (actionFilter === 'needs-attention' ? item.urgent : !item.urgent);
+    const matchesSearch = !q || `${item.title} ${item.desc}`.toLowerCase().includes(q);
+    return matchesEntity && matchesAction && matchesSearch;
+  });
 
   return (
-    <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
+    <div className="dashboard-shell dashboard-shell--green" style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
       <Navbar />
 
       {/* Header */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-base) 0%, var(--fb-blue-subtle) 100%)',
+        background: 'linear-gradient(135deg, var(--bg-base) 0%, var(--workspace-accent-soft) 100%)',
         padding: '32px 20px 36px'
       }}>
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>
@@ -118,83 +134,69 @@ const Dashboard = () => {
 
       <div className="fh-container">
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '20px' }}>
-          <input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search dashboard"
-            style={{
-              flex: '1 1 260px',
-              maxWidth: '420px',
-              padding: '10px 12px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-section-alt)',
-              color: 'var(--text-primary)'
-            }}
-          />
+        <div className="dashboard-metric-grid" aria-label="Platform summary">
+          {statCards.map((stat) => (
+            <Link key={stat.label} className="dashboard-metric-card" to={stat.link}>
+              <span className="dashboard-metric-card__label">{stat.label}</span>
+              <span className="dashboard-metric-card__value">{stat.value}</span>
+              {stat.sub && <span className="dashboard-metric-card__sub">{stat.sub}</span>}
+            </Link>
+          ))}
+        </div>
+        {statsError && (
+          <div role="alert" className="dashboard-table-empty" style={{ marginBottom: '18px' }}>
+            {statsError}
+          </div>
+        )}
+
+        <form
+          className="dashboard-controls"
+          aria-label="Platform dashboard controls"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSearchTerm(searchInput);
+          }}
+        >
+          <label>
+            Search actions
+            <input
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Search dashboard actions"
+            />
+          </label>
+          <label>
+            Workspace area
+            <select value={entityFilter} onChange={(event) => setEntityFilter(event.target.value)}>
+              <option value="all">All areas</option>
+              <option value="users">Learners</option>
+              <option value="organisations">Organisations</option>
+              <option value="courses">Courses</option>
+            </select>
+          </label>
+          <label>
+            Action status
+            <select value={actionFilter} onChange={(event) => setActionFilter(event.target.value)}>
+              <option value="all">All actions</option>
+              <option value="needs-attention">Needs attention</option>
+              <option value="routine">Routine</option>
+            </select>
+          </label>
           <button
-            type="button"
-            onClick={() => setSearchTerm(searchInput)}
+            type="submit"
             style={{
-              background: 'var(--fb-blue)',
-              color: 'var(--text-on-primary)',
-              border: 'none',
-              borderRadius: '999px',
-              padding: '10px 14px',
-              fontSize: '0.84rem',
+              minHeight: '42px',
+              border: 0,
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--workspace-accent)',
+              color: '#fff',
               fontWeight: 800,
-              cursor: 'pointer'
+              padding: '9px 16px'
             }}
           >
             Search
           </button>
-          <Link
-            to="/admin/settings"
-            style={{
-              color: 'var(--fb-blue)',
-              fontSize: '0.86rem',
-              fontWeight: 800,
-              textDecoration: 'none'
-            }}
-          >
-            Menu: Settings
-          </Link>
-        </div>
-
-        {/* Stats */}
-        <div style={{ display: 'grid', gap: '10px', marginBottom: '28px' }}>
-          {filteredStatCards.map((stat, i) => (
-            <Link key={i} to={stat.link} style={{ textDecoration: 'none' }}>
-              <div style={{
-                borderBottom: stat.label === 'Pending Approval' && stats?.pendingOrganisations > 0
-                  ? '1px solid var(--fb-blue)' : '1px solid var(--border-color)',
-                padding: '10px 0',
-                display: 'flex',
-                alignItems: 'baseline',
-                justifyContent: 'space-between',
-                gap: '12px',
-                cursor: 'pointer'
-              }}>
-                <div style={{
-                  fontSize: '1.2rem',
-                  fontWeight: 800,
-                  color: 'var(--fb-blue)'
-                }}>
-                  {stat.value}
-                </div>
-                <div style={{
-                  fontSize: '0.86rem',
-                  color: 'var(--text-secondary)',
-                  fontWeight: 700,
-                  textAlign: 'right'
-                }}>
-                  {stat.label}
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
+        </form>
 
         {/* User Activity */}
         <UserActivityPanel analytics={analytics} />
@@ -217,11 +219,9 @@ const Dashboard = () => {
           </h2>
 
           <div style={{ display: 'grid', gap: '12px' }}>
-            {filteredActions.map((action, i) => (
-              <Link key={i} to={action.link} style={{ textDecoration: 'none' }}>
-                <div style={{
-                  borderBottom: `1px solid ${action.urgent ? 'var(--fb-blue)' : 'var(--border-color)'}`,
-                  padding: '10px 0',
+            {filteredActions.map((action) => (
+              <Link key={action.title} to={action.link} style={{ textDecoration: 'none' }}>
+                <div className="dashboard-role-card" style={{
                   cursor: 'pointer',
                   transition: 'var(--transition)'
                 }}>
@@ -235,7 +235,7 @@ const Dashboard = () => {
                     {action.urgent && (
                       <span style={{
                         marginLeft: '8px',
-                        background: 'var(--fb-blue)',
+                        background: 'var(--workspace-accent)',
                         color: 'var(--text-on-primary)',
                         fontSize: '0.7rem',
                         fontWeight: 800,
@@ -266,11 +266,11 @@ const TOKENS = {
   surface: 'var(--bg-card)',
   surfaceMuted: 'var(--bg-base)',
   border: 'var(--border-color)',
-  borderStrong: 'var(--fb-blue)',
+  borderStrong: 'var(--workspace-accent)',
   textPrimary: 'var(--text-primary)',
   textMuted: 'var(--text-secondary)',
   textDim: 'var(--text-muted)',
-  accent: 'var(--fb-blue)',
+  accent: 'var(--workspace-accent)',
   success: 'var(--success-primary)',
   danger: 'var(--danger-primary)',
   radius: '8px'
@@ -649,6 +649,7 @@ const ModerationPanel = ({ moderation }) => {
 };
 
 const PostHogPanel = ({ posthog }) => {
+  const [funnelFocus, setFunnelFocus] = useState('views');
   const heading = (
     <div style={{ marginBottom: '14px' }}>
       <h2 style={{
@@ -710,6 +711,12 @@ const PostHogPanel = ({ posthog }) => {
     acc[row.event] = (acc[row.event] || 0) + (row.count || 0);
     return acc;
   }, {});
+  const funnelStages = [
+    { key: 'views', label: 'Course views', value: conversion.views ?? 0 },
+    { key: 'applications', label: 'Applications', value: conversion.applies ?? 0 },
+    { key: 'conversion', label: 'View-to-apply rate', value: conversion.ratePct == null ? '—' : `${conversion.ratePct}%` }
+  ];
+  const selectedFunnelStage = funnelStages.find((stage) => stage.key === funnelFocus);
 
   return (
     <div style={{ marginBottom: '28px' }}>
@@ -743,52 +750,96 @@ const PostHogPanel = ({ posthog }) => {
         />
       </div>
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-        gap: '10px'
-      }}>
-        <SubPanel title="Top courses by views (30d)">
-          {topCourses.length > 0 ? (
-            topCourses.map((row, i) => (
-              <InfoRow key={`${row.course}-${i}`} label={row.course} value={row.views} />
-            ))
-          ) : (
-            <div style={{ fontSize: '0.82rem', color: TOKENS.textDim }}>
-              No course-view events yet.
-            </div>
-          )}
-        </SubPanel>
-
-        <SubPanel title="Most active admins (30d)">
-          {topAdmins.length > 0 ? (
-            topAdmins.map((row, i) => (
-              <InfoRow key={`${row.email}-${i}`} label={row.email} value={`${row.actions} actions`} />
-            ))
-          ) : (
-            <div style={{ fontSize: '0.82rem', color: TOKENS.textDim }}>
-              No admin moderation events yet.
-            </div>
-          )}
-        </SubPanel>
-
-        <SubPanel title="Apply funnel (30d)">
-          <InfoRow label="Course views" value={conversion.views ?? 0} />
-          <InfoRow label="Applications" value={conversion.applies ?? 0} />
-          <div style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            justifyContent: 'space-between',
-            gap: '12px',
-            padding: '8px 0'
-          }}>
-            <span style={{ fontSize: '0.8rem', color: TOKENS.textMuted, fontWeight: 600 }}>Conversion</span>
-            <span style={{ fontSize: '0.92rem', color: TOKENS.accent, fontWeight: 800 }}>
-              {conversion.ratePct ?? 0}%
-            </span>
+      <div className="dashboard-workspace">
+        <section className="dashboard-panel" aria-label="Course application funnel">
+          <h2>Application funnel · 30 days</h2>
+          <div className="dashboard-funnel">
+            {funnelStages.map((stage) => (
+              <button
+                key={stage.key}
+                type="button"
+                className="dashboard-funnel__step"
+                aria-pressed={funnelFocus === stage.key}
+                onClick={() => setFunnelFocus(stage.key)}
+              >
+                <span className="dashboard-funnel__label">{stage.label}</span>
+                <span className="dashboard-funnel__value">{stage.value}</span>
+              </button>
+            ))}
           </div>
-        </SubPanel>
+          <p style={{ color: TOKENS.textDim, fontSize: '0.78rem', margin: '12px 0 0' }}>
+            Selected: {selectedFunnelStage?.label}. The displayed figures come from configured PostHog events.
+          </p>
+        </section>
+
+        <section className="dashboard-panel" aria-label="Platform course analytics">
+          <div className="dashboard-table-heading">
+            <div>
+              <h2>
+                {funnelFocus === 'views'
+                  ? 'Top courses by views'
+                  : funnelFocus === 'applications'
+                    ? 'Application activity'
+                    : 'Conversion summary'}
+              </h2>
+              <p>{funnelFocus === 'views' ? 'Recorded in the last 30 days' : 'Platform-level analytics'}</p>
+            </div>
+          </div>
+          {funnelFocus === 'views' && topCourses.length > 0 ? (
+            <div className="fh-data-table-wrap">
+              <table className="fh-data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Course</th>
+                    <th scope="col">Views</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topCourses.map((row, index) => (
+                    <tr key={`${row.course}-${index}`}>
+                      <td>{row.course}</td>
+                      <td>{row.views}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : funnelFocus === 'views' ? (
+            <div className="dashboard-table-empty">No course-view events have been recorded.</div>
+          ) : (
+            <div className="dashboard-table-empty">
+              Per-course application records are not available in the current analytics response.
+            </div>
+          )}
+        </section>
       </div>
+
+      <SubPanel title="Most active admins (30d)">
+        {topAdmins.length > 0 ? (
+          <div className="fh-data-table-wrap">
+            <table className="fh-data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Administrator</th>
+                  <th scope="col">Recorded actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topAdmins.map((row, index) => (
+                  <tr key={`${row.email}-${index}`}>
+                    <td>{row.email}</td>
+                    <td>{row.actions}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div style={{ fontSize: '0.82rem', color: TOKENS.textDim }}>
+            No admin moderation events yet.
+          </div>
+        )}
+      </SubPanel>
     </div>
   );
 };

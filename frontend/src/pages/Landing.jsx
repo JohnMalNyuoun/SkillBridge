@@ -181,7 +181,28 @@ const Landing = () => {
             >
               Get Started
             </Link>
-
+            <Link
+              to="/catalogue"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: '48px',
+                padding: '12px 24px',
+                borderRadius: '12px',
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+                fontSize: '1rem',
+                fontWeight: 700,
+                textDecoration: 'none',
+                flex: '1 1 180px',
+                textAlign: 'center',
+                boxSizing: 'border-box'
+              }}
+            >
+              Browse course examples
+            </Link>
           </div>
         </div>
       </section>
@@ -199,21 +220,17 @@ const Landing = () => {
             color: 'var(--text-primary)',
             marginBottom: '16px'
           }}>
-            The Problem We're Solving
+            A clearer path to opportunities
           </h2>
           <p style={{
             fontSize: '1rem',
             color: 'var(--text-secondary)',
             lineHeight: '1.8'
           }}>
-            In Kakuma, courses and opportunities are announced through street
-            posters that get torn down, WhatsApp messages that get buried, and
-            Facebook posts that not everyone sees. Talented youth miss life-changing
-            opportunities simply because they didn't hear about them in time.
-            <br /><br />
-            <strong style={{ color: 'var(--text-primary)' }}>
-              SkillBridge fixes that.
-            </strong>
+            SkillBridge brings course and opportunity listings shared by
+            participating organisations into one place. Youth can review the
+            details, submit applications, and follow their application status
+            through their existing account.
           </p>
         </div>
       </section>
@@ -243,12 +260,12 @@ const Landing = () => {
               {
                 number: '1',
                 title: 'Create Your Account',
-                desc: 'Register as a youth or organisation in under 2 minutes'
+                desc: 'Create a youth or organisation account to access the relevant workspace'
               },
               {
                 number: '2',
                 title: 'Explore Opportunities',
-                desc: 'Browse courses posted by verified NGOs and CBOs in Kakuma'
+                desc: 'Explore courses and opportunities shared by participating organisations'
               },
               {
                 number: '3',
@@ -295,11 +312,12 @@ const Landing = () => {
       {/* For Youth / For Orgs */}
       <section style={{ padding: '72px 24px', background: 'var(--bg-base)' }}>
         <div style={{
-          maxWidth: '720px',
+          maxWidth: '1040px',
           margin: '0 auto',
           display: 'grid',
-          gridTemplateColumns: '1fr',
-          gap: '60px'
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+          alignItems: 'start',
+          gap: '24px'
         }}>
           {/* Youth */}
           <div>
@@ -321,9 +339,9 @@ const Landing = () => {
               marginBottom: '28px',
               marginTop: '16px'
             }}>
-              Whether you're a refugee or host community youth — SkillBridge
-              gives you one place to find every course, training, and
-              opportunity available in Kakuma. Apply, track, and get notified.
+              Whether you're a refugee or host community youth, explore courses
+              and opportunities shared through SkillBridge. Apply, track your
+              application status, and receive platform notifications.
             </p>
             <ul style={{
               listStyle: 'none',
@@ -331,7 +349,7 @@ const Landing = () => {
               marginBottom: '28px'
             }}>
               {[
-                'Browse all available courses',
+                'Explore available course listings',
                 'Apply directly from the platform',
                 'Track your application status',
                 'Get notified when shortlisted'
@@ -383,9 +401,8 @@ const Landing = () => {
               marginBottom: '28px',
               marginTop: '16px'
             }}>
-              NGOs and CBOs in Kakuma can post courses and opportunities
-              directly to verified youth. Manage applications, shortlist
-              candidates, and track impact — all from one dashboard.
+              Organisations can publish course listings, review applications,
+              manage course curriculum, and coordinate their work from one workspace.
             </p>
             <ul style={{
               listStyle: 'none',
@@ -394,9 +411,9 @@ const Landing = () => {
             }}>
               {[
                 'Post courses in minutes',
-                'Reach verified Kakuma youth',
+                'Share opportunities with youth on the platform',
                 'Manage applications in one place',
-                'Shortlist and notify candidates'
+                'Review application status'
               ].map((item, i) => (
                 <li key={i} style={{
                   fontSize: '0.9rem',
@@ -431,242 +448,105 @@ const Landing = () => {
         </div>
       </section>
 
-      {/* Impact Dashboard — Secure Donors */}
+      {/* Learning capabilities and current availability */}
       <section style={{
         background: 'var(--bg-section-alt)',
-        padding: '80px 24px'
+        padding: 'clamp(48px, 7vw, 80px) 24px'
       }}>
-        <div style={{ maxWidth: '1040px', margin: '0 auto' }}>
-
-          <div style={{ textAlign: 'center', marginBottom: '48px' }}>
-            <h3 style={{
-              fontSize: '1.1rem',
-              fontWeight: 800,
+        <div style={{ maxWidth: '1120px', margin: '0 auto' }}>
+          <div style={{ maxWidth: '700px', margin: '0 auto 34px', textAlign: 'center' }}>
+            <p style={{
               color: 'var(--fb-blue)',
-              marginBottom: '16px',
-              letterSpacing: '0.05em'
+              fontSize: '0.78rem',
+              fontWeight: 850,
+              letterSpacing: '0.09em',
+              marginBottom: '10px',
+              textTransform: 'uppercase'
             }}>
-              For Organisations
-            </h3>
+              Learning on SkillBridge
+            </p>
             <h2 style={{
-              fontSize: 'clamp(1.6rem, 4vw, 2.2rem)',
-              fontWeight: '800',
               color: 'var(--text-primary)',
-              marginBottom: '16px',
-              lineHeight: '1.25'
+              fontSize: 'clamp(1.55rem, 4vw, 2.2rem)',
+              fontWeight: 850,
+              lineHeight: 1.25,
+              marginBottom: '14px'
             }}>
-              Turn Impact Into <span style={{ color: 'var(--fb-blue)' }}>Donor Funding</span>
+              Course content and opportunities, in one place
             </h2>
             <p style={{
-              fontSize: '1rem',
               color: 'var(--text-secondary)',
-              lineHeight: '1.7',
-              maxWidth: '620px',
-              margin: '0 auto'
+              fontSize: '0.98rem',
+              lineHeight: 1.7,
+              margin: 0
             }}>
-              Donors fund what they can measure. SkillBridge's impact dashboard captures
-              every outcome — completion rates, employment, business launches, further
-              education — so you walk into your next funding meeting with proof, not promises.
+              Organisations can manage course listings and embedded curriculum. Learners with an accepted application can open the classroom and view its available lessons and resources.
             </p>
           </div>
 
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '24px',
-            alignItems: 'start'
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))',
+            gap: '16px'
           }}>
+            {[
+              {
+                title: 'Online course materials',
+                description: 'Curriculum sections can include lesson descriptions, secure video links, and supporting learning resources.'
+              },
+              {
+                title: 'Organisation workspace',
+                description: 'Authorised organisation managers can maintain course curriculum and review applications through existing tools.'
+              },
+              {
+                title: 'Physical and hybrid delivery',
+                description: 'Class scheduling, attendance tracking, and hybrid-session coordination are not available in the current platform yet.'
+              }
+            ].map((feature) => (
+              <article key={feature.title} style={{
+                border: '1px solid var(--border-color)',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-card)',
+                boxShadow: 'var(--shadow-sm)',
+                padding: '22px'
+              }}>
+                <h3 style={{
+                  color: 'var(--text-primary)',
+                  fontSize: '1rem',
+                  fontWeight: 800,
+                  margin: '0 0 9px'
+                }}>
+                  {feature.title}
+                </h3>
+                <p style={{
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.88rem',
+                  lineHeight: 1.65,
+                  margin: 0
+                }}>
+                  {feature.description}
+                </p>
+              </article>
+            ))}
+          </div>
 
-            {/* Mock dashboard preview */}
-            <div style={{
-              background: 'var(--bg-card)',
+          <div style={{ marginTop: '24px', textAlign: 'center' }}>
+            <Link to="/catalogue" style={{
+              display: 'inline-flex',
+              minHeight: '44px',
+              alignItems: 'center',
+              justifyContent: 'center',
               border: '1px solid var(--border-color)',
-              borderRadius: 'var(--radius)',
-              padding: '24px',
-              boxShadow: 'var(--card-shadow)'
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--bg-card)',
+              color: 'var(--fb-blue-dark)',
+              fontSize: '0.9rem',
+              fontWeight: 800,
+              padding: '10px 18px',
+              textDecoration: 'none'
             }}>
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '20px'
-              }}>
-                <span style={{
-                  fontSize: '0.85rem',
-                  fontWeight: '700',
-                  color: 'var(--text-primary)'
-                }}>
-                  Impact Dashboard
-                </span>
-                <span style={{
-                  fontSize: '0.72rem',
-                  color: 'var(--fb-blue)',
-                  fontWeight: '700'
-                }}>
-                  ● LIVE
-                </span>
-              </div>
-
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '12px',
-                marginBottom: '16px'
-              }}>
-                {[
-                  { label: 'Youth Trained', value: '1,247', accent: 'var(--fb-blue)' },
-                  { label: 'Completion Rate', value: '87%', accent: 'var(--fb-blue)' },
-                  { label: 'Employed After', value: '412', accent: 'var(--fb-blue)' },
-                  { label: 'Businesses Started', value: '68', accent: 'var(--fb-blue)' }
-                ].map((stat, i) => (
-                  <div key={i} style={{
-                    background: 'var(--bg-section-alt)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '8px',
-                    padding: '12px'
-                  }}>
-                    <div style={{
-                      fontSize: '1.4rem',
-                      fontWeight: '800',
-                      color: stat.accent,
-                      lineHeight: '1.1'
-                    }}>
-                      {stat.value}
-                    </div>
-                    <div style={{
-                      fontSize: '0.72rem',
-                      color: 'var(--text-secondary)',
-                      marginTop: '4px'
-                    }}>
-                      {stat.label}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{
-                fontSize: '0.75rem',
-                fontWeight: '700',
-                color: 'var(--text-secondary)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginBottom: '10px'
-              }}>
-                Outcomes by Course
-              </div>
-              {[
-                { name: 'Tailoring Bootcamp', pct: 92 },
-                { name: 'Digital Skills', pct: 78 },
-                { name: 'Solar Technician', pct: 85 }
-              ].map((row, i) => (
-                <div key={i} style={{ marginBottom: '10px' }}>
-                  <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    fontSize: '0.78rem',
-                    color: 'var(--text-primary)',
-                    marginBottom: '4px'
-                  }}>
-                    <span>{row.name}</span>
-                    <span style={{ fontWeight: '700' }}>{row.pct}%</span>
-                  </div>
-                  <div style={{
-                    height: '6px',
-                    background: 'var(--bg-section-alt)',
-                    borderRadius: '3px',
-                    overflow: 'hidden'
-                  }}>
-                    <div style={{
-                      width: `${row.pct}%`,
-                      height: '100%',
-                      background: 'var(--fb-blue)'
-                    }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Donor-facing benefits */}
-            <div>
-              <ul style={{
-                listStyle: 'none',
-                padding: 0,
-                margin: 0
-              }}>
-                {[
-                  {
-                    title: 'Export Donor-Ready Reports',
-                    desc: 'One-click impact summaries with real numbers — completion, employment, and outcome data — formatted for proposals and grant reports.'
-                  },
-                  {
-                    title: 'Prove Your ROI',
-                    desc: 'Show donors exactly how every shilling translates into trained youth, jobs created, and lives changed in Kakuma.'
-                  },
-                  {
-                    title: 'Track Long-Term Outcomes',
-                    desc: 'Follow youth beyond course completion — employment, businesses started, further education — the metrics funders actually care about.'
-                  },
-                  {
-                    title: 'Stand Out to Funders',
-                    desc: 'Most organisations submit promises. With SkillBridge, you submit verified evidence — and win more funding.'
-                  }
-                ].map((item, i) => (
-                  <li key={i} style={{
-                    display: 'flex',
-                    gap: '14px',
-                    padding: '14px 0'
-                  }}>
-                    <div style={{
-                      flexShrink: 0,
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '50%',
-                      background: 'var(--fb-blue)',
-                      color: 'var(--text-on-primary)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '0.85rem',
-                      fontWeight: '800'
-                    }}>
-                      {i + 1}
-                    </div>
-                    <div>
-                      <h4 style={{
-                        fontSize: '0.95rem',
-                        fontWeight: '700',
-                        color: 'var(--text-primary)',
-                        marginBottom: '4px'
-                      }}>
-                        {item.title}
-                      </h4>
-                      <p style={{
-                        fontSize: '0.85rem',
-                        color: 'var(--text-secondary)',
-                        lineHeight: '1.6',
-                        margin: 0
-                      }}>
-                        {item.desc}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              <Link to="/org/register" style={{
-                display: 'inline-block',
-                marginTop: '28px',
-                background: 'var(--fb-blue)',
-                color: 'var(--text-on-primary)',
-                padding: '14px 32px',
-                borderRadius: 'var(--radius)',
-                fontSize: '0.95rem',
-                fontWeight: '700',
-                textDecoration: 'none'
-              }}>
-                Unlock Your Impact Dashboard
-              </Link>
-            </div>
+              View course examples
+            </Link>
           </div>
         </div>
       </section>
@@ -691,7 +571,7 @@ const Landing = () => {
             color: 'var(--text-secondary)',
             marginBottom: '32px'
           }}>
-            Join youth and organisations already using SkillBridge in Kakuma.
+            Create an account to explore the opportunities and learning tools available on SkillBridge.
           </p>
           <Link to="/register" style={{
             background: 'var(--fb-blue)',
@@ -703,7 +583,7 @@ const Landing = () => {
             textDecoration: 'none',
             display: 'inline-block'
           }}>
-            Get Started Free
+            Get Started
           </Link>
         </div>
       </section>
@@ -739,6 +619,12 @@ const Landing = () => {
             marginBottom: '24px'
           }}>
             {[
+              { label: 'Course Catalogue', link: '/catalogue' },
+              { label: 'About', link: '/about' },
+              { label: 'Help / FAQ', link: '/help' },
+              { label: 'Contact', link: '/contact' },
+              { label: 'Privacy', link: '/privacy' },
+              { label: 'Terms', link: '/terms' },
               { label: 'For Youth', link: '/register' },
               { label: 'For Organisations', link: '/org/register' },
               { label: 'Sign In', link: '/login' }

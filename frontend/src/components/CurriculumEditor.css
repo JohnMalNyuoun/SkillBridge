@@ -1,0 +1,243 @@
+.curriculum-editor {
+  display: grid;
+  gap: 16px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 20px;
+}
+
+.curriculum-editor__header,
+.curriculum-editor__actions,
+.curriculum-lesson__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.curriculum-editor__header h2 {
+  color: var(--text-primary);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.curriculum-editor__header p,
+.curriculum-section__description,
+.curriculum-lesson p,
+.curriculum-editor__empty {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.curriculum-editor__notice,
+.curriculum-editor__error,
+.curriculum-editor__success,
+.curriculum-editor__empty,
+.curriculum-form,
+.curriculum-section,
+.curriculum-lesson {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  padding: 14px;
+}
+
+.curriculum-editor__notice {
+  background: var(--fb-blue-subtle);
+  color: var(--text-secondary);
+}
+
+.curriculum-editor__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.curriculum-editor__success {
+  background: var(--success-bg);
+  border-color: var(--success-primary);
+  color: var(--success-text);
+}
+
+.curriculum-editor__empty {
+  border-style: dashed;
+}
+
+.curriculum-editor__empty--nested {
+  margin: 10px 0;
+  padding: 10px;
+}
+
+.curriculum-sections,
+.curriculum-lessons {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+}
+
+.curriculum-section__details > summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 800;
+}
+
+.curriculum-section__count,
+.curriculum-lesson__heading span {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.curriculum-section__description {
+  margin-top: 8px;
+}
+
+.curriculum-section__actions {
+  justify-content: flex-start;
+  margin: 12px 0;
+}
+
+.curriculum-lessons {
+  margin: 12px 0;
+}
+
+.curriculum-lesson {
+  display: grid;
+  gap: 9px;
+  background: var(--bg-section-alt);
+  padding: 12px;
+}
+
+.curriculum-lesson__heading strong {
+  color: var(--text-primary);
+}
+
+.curriculum-lesson a {
+  color: var(--fb-blue);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.curriculum-resources {
+  display: grid;
+  gap: 5px;
+  padding-left: 20px;
+}
+
+.curriculum-button {
+  min-height: 36px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 7px 11px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.curriculum-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.curriculum-button--primary {
+  border-color: var(--fb-blue);
+  background: var(--fb-blue);
+  color: var(--text-on-primary);
+}
+
+.curriculum-button--secondary {
+  color: var(--fb-blue);
+}
+
+.curriculum-button--danger {
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.curriculum-button--icon {
+  min-width: 36px;
+  font-size: 1rem;
+}
+
+.curriculum-form {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.curriculum-form h3,
+.curriculum-resources-editor legend {
+  color: var(--text-primary);
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+
+.curriculum-form label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.curriculum-form input,
+.curriculum-form textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.curriculum-form input:focus,
+.curriculum-form textarea:focus {
+  outline: 2px solid var(--fb-blue);
+  outline-offset: 1px;
+}
+
+.curriculum-resources-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.curriculum-resource-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: end;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 12px;
+}
+
+@media (max-width: 640px) {
+  .curriculum-editor__error {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .curriculum-resource-row {
+    grid-template-columns: 1fr;
+  }
+
+  .curriculum-section__details > summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+}

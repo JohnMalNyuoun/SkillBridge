@@ -11,6 +11,17 @@ const {
   deleteCourse
 } = require('../../controllers/organisation/courses');
 const {
+  getCurriculum,
+  createSection,
+  updateSection,
+  deleteSection,
+  createLesson,
+  updateLesson,
+  deleteLesson,
+  reorderSections,
+  reorderLessons
+} = require('../../controllers/organisation/curriculum');
+const {
   createCourseGroupChat,
   getCourseGroupChat,
   searchGroupChatMembers,
@@ -25,6 +36,7 @@ const { protect } = require('../../middleware/auth');
 const { isOrganisation } = require('../../middleware/isOrganisation');
 const { isOrgAdmin } = require('../../middleware/isOrgAdmin');
 const { isOrgApplicantReviewer } = require('../../middleware/isOrgApplicantReviewer');
+const { isCurriculumManager } = require('../../middleware/isCurriculumManager');
 const {
   uploadCourseImage,
   uploadGroupChatAttachment
@@ -56,6 +68,30 @@ const handleGroupChatAttachmentUpload = (req, res, next) => {
 };
 
 router.post('/', protect, isOrganisation, handleCourseImageUpload, createCourse);
+router.get('/:courseId/curriculum', protect, isCurriculumManager, getCurriculum);
+router.post('/:courseId/curriculum/sections', protect, isCurriculumManager, createSection);
+router.patch('/:courseId/curriculum/sections/order', protect, isCurriculumManager, reorderSections);
+router.patch('/:courseId/curriculum/sections/:sectionId', protect, isCurriculumManager, updateSection);
+router.delete('/:courseId/curriculum/sections/:sectionId', protect, isCurriculumManager, deleteSection);
+router.post('/:courseId/curriculum/sections/:sectionId/lessons', protect, isCurriculumManager, createLesson);
+router.patch(
+  '/:courseId/curriculum/sections/:sectionId/lessons/order',
+  protect,
+  isCurriculumManager,
+  reorderLessons
+);
+router.patch(
+  '/:courseId/curriculum/sections/:sectionId/lessons/:lessonId',
+  protect,
+  isCurriculumManager,
+  updateLesson
+);
+router.delete(
+  '/:courseId/curriculum/sections/:sectionId/lessons/:lessonId',
+  protect,
+  isCurriculumManager,
+  deleteLesson
+);
 router.post('/:courseId/group-chat', protect, isOrgAdmin, createCourseGroupChat);
 router.post(
   '/:courseId/group-chat/attachments',

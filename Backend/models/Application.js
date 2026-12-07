@@ -1,5 +1,41 @@
 const mongoose = require('mongoose');
 
+const MAX_COMPLETED_LESSONS = 500;
+
+const completedLessonSchema = new mongoose.Schema({
+  lessonId: {
+    type: String,
+    required: true,
+    trim: true,
+    match: /^[a-f\d]{24}$/i
+  },
+  completedAt: {
+    type: Date,
+    required: true
+  }
+}, { _id: false });
+
+const learningProgressSchema = new mongoose.Schema({
+  completedLessons: {
+    type: [completedLessonSchema],
+    default: [],
+    validate: {
+      validator: (completedLessons) => (
+        Array.isArray(completedLessons)
+        && completedLessons.length <= MAX_COMPLETED_LESSONS
+        && completedLessons.every(Boolean)
+        && new Set(completedLessons.map((lesson) => lesson.lessonId)).size === completedLessons.length
+      ),
+      message: `Learning progress can contain at most ${MAX_COMPLETED_LESSONS} unique completed lessons.`
+    }
+  },
+  updatedAt: {
+    type: Date,
+    required: true,
+    default: Date.now
+  }
+}, { _id: false });
+
 const applicationSchema = new mongoose.Schema({
   youth: {
     type: mongoose.Schema.Types.ObjectId,
@@ -92,7 +128,12 @@ outcomeSubmittedAt: {
 outcomeSubmitted: {
   type: Boolean,
   default: false
-}
+},
+
+  learningProgress: {
+    type: learningProgressSchema,
+    default: undefined
+  }
 
 }, { timestamps: true });
 

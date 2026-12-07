@@ -80,7 +80,7 @@ const YouthLogin = () => {
       padding: '24px 16px',
       paddingBottom: '24px'
     }}>
-      <div style={{
+      <div className="fh-auth-card" style={{
         width: '100%',
         maxWidth: '400px',
         padding: '32px 20px',

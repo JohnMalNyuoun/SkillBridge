@@ -1,4 +1,5 @@
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import { useLanguage } from '../../hooks/useLanguage';
 import { useNotifications } from '../../context/NotificationContext';
@@ -125,15 +126,13 @@ const Icon = ({ name, active = false, size = 24 }) => {
 const Navbar = () => {
   const { user } = useAuth();
   const { unreadCount } = useNotifications();
-  const navigate = useNavigate();
   const location = useLocation();
   const { t } = useLanguage();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountControlRef = useRef(null);
 
-  const handleNavClick = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const getMenuPath = () => {
+  const getAccountPath = () => {
     if (['organisation', 'org_admin', 'staff', 'trainee'].includes(user?.role)) {
       return user.role === 'organisation' ? '/org/settings' : '/org/courses';
     }
@@ -156,14 +155,21 @@ const Navbar = () => {
     { label: t('profile.helpSupport'),       path: '/org/impact',       icon: 'trending' }
   ];
 
-  const orgTeamLinks = [
+  const traineeLinks = [
     { label: t('nav.courses'), path: '/org/courses', icon: 'book' },
+    { label: 'Group Chats', path: '/org/group-chats', icon: 'chat' }
+  ];
+
+  const staffLinks = [
+    { label: 'Instructor', path: '/instructor/dashboard', icon: 'grid' },
+    { label: 'Classes', path: '/instructor/classes', icon: 'clipboard' },
+    { label: 'Courses', path: '/org/courses', icon: 'book' },
     { label: 'Group Chats', path: '/org/group-chats', icon: 'chat' }
   ];
 
   const orgAdminLinks = [
     { label: t('nav.dashboard'), path: '/org/dashboard', icon: 'grid' },
-    ...orgTeamLinks
+    ...traineeLinks
   ];
 
   const adminLinks = [
@@ -178,18 +184,22 @@ const Navbar = () => {
     ? orgLinks
     : user?.role === 'org_admin'
     ? orgAdminLinks
-    : ['staff', 'trainee'].includes(user?.role)
-    ? orgTeamLinks
+    : user?.role === 'staff'
+    ? staffLinks
+    : user?.role === 'trainee'
+    ? traineeLinks
     : user?.role === 'admin'
     ? adminLinks
     : youthLinks;
 
   const homePath =
     user?.role === 'organisation' || user?.role === 'org_admin' ? '/org/dashboard' :
-    ['staff', 'trainee'].includes(user?.role) ? '/org/courses' :
+    user?.role === 'staff' ? '/instructor/dashboard' :
+    user?.role === 'trainee' ? '/org/courses' :
     user?.role === 'admin' ? '/admin/dashboard' : '/home';
 
   const isActive = (path) => location.pathname === path
+    || location.pathname.startsWith(`${path}/`)
     || (path === '/group-chats' && (
       location.pathname.startsWith('/group-chats/')
       || (location.pathname.startsWith('/courses/') && location.pathname.endsWith('/discussion'))
@@ -197,352 +207,197 @@ const Navbar = () => {
     || (['/group-chats', '/org/group-chats'].includes(path)
       && location.pathname.startsWith(`${path}/`));
 
-  const currentLabel =
-    links.find(l => isActive(l.path))?.label || '';
+  const activeLink = links.find(link => isActive(link.path));
+  const currentLabel = activeLink?.label
+    || (location.pathname.includes('/classroom') ? 'Classroom'
+      : location.pathname.includes('/curriculum') ? 'Curriculum'
+        : location.pathname.split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || 'Dashboard');
+  const notificationLink = links.find(link => link.icon === 'bell' && link.path.includes('notifications'));
+  const displayName = user?.fullName || user?.name || user?.email || 'Account';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(part => part[0])
+    .join('')
+    .toUpperCase();
+  const roleLabel = (user?.role || 'learner').replace(/_/g, ' ');
 
-  const leftLinks = links.slice(0, Math.ceil(links.length / 2));
-  const rightLinks = links.slice(Math.ceil(links.length / 2));
+  useEffect(() => {
+    if (!accountMenuOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (!accountControlRef.current?.contains(event.target)) setAccountMenuOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [accountMenuOpen]);
 
-  return (
-    <>
-      {/* Desktop top navbar */}
-      <nav
-        className="fh-desktop-only"
-        style={{
-          background: 'var(--bg-card)',
-          backdropFilter: 'saturate(180%) blur(12px)',
-          WebkitBackdropFilter: 'saturate(180%) blur(12px)',
-          borderBottom: '1px solid var(--border-color)',
-          padding: '0 32px',
-          height: '64px',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          position: 'sticky',
-          top: 0,
-          zIndex: 100,
-          boxShadow: '0 1px 4px rgba(0, 0, 0, 0.3)'
+  const renderLink = (link, compact = false) => {
+    const active = isActive(link.path);
+    const isNotificationsLink = link === notificationLink;
+    return (
+      <Link
+        key={link.path}
+        to={link.path}
+        onClick={() => {
+          setAccountMenuOpen(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        className={compact ? undefined : 'fh-nav-link'}
+        aria-current={active ? 'page' : undefined}
+        aria-label={link.label}
+        title={sidebarCollapsed ? link.label : undefined}
       >
-        {/* Logo */}
-        <Link
-          to={homePath}
-          onClick={(e) => handleNavClick(e, homePath)}
-          aria-label="SkillBridge home"
-          style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none' }}
-        >
-          <img
-            src={skillBridgeLogo}
-            alt=""
-            style={{ width: '42px', height: '34px', objectFit: 'contain', background: '#fff', borderRadius: '6px' }}
-          />
-          <span style={{
-            fontSize: '1.25rem',
-            fontWeight: 900,
-            color: 'var(--text-primary)',
-            letterSpacing: '-0.5px',
-            whiteSpace: 'nowrap'
-          }}>
-            SkillBridge
-          </span>
-        </Link>
-
-        {/* Center pill nav */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '4px',
-          background: 'var(--bg-card)',
-          padding: '4px',
-          borderRadius: '12px'
-        }}>
-          {leftLinks.map(link => {
-            const active = isActive(link.path);
-            const isNotificationsLink = link.path === '/notifications' || link.path === '/admin/notifications';
-            return (
-              <Link
-                key={link.path}
-                to={link.path}
-                onClick={(e) => handleNavClick(e, link.path)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  color: active ? 'var(--text-on-primary)' : 'var(--text-secondary)',
-                  background: active ? 'var(--fb-blue)' : 'transparent',
-                  borderRadius: '8px',
-                  padding: '8px 16px',
-                  transition: 'all 0.2s ease',
-                  boxShadow: active ? '0 2px 8px rgba(24, 119, 242, 0.3)' : 'none'
-                }}
-              >
-                <Icon name={link.icon} active={active} size={18} />
-                {link.label}
-                {isNotificationsLink && unreadCount > 0 && (
-                  <span
-                    style={{
-                      marginLeft: '6px',
-                      minWidth: '18px',
-                      height: '18px',
-                      padding: '0 6px',
-                      borderRadius: '999px',
-                      background: 'var(--danger-primary)',
-                      color: 'var(--text-on-primary)',
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      lineHeight: '18px',
-                      textAlign: 'center'
-                    }}
-                  >
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-
-          {rightLinks.map(link => {
-            const active = isActive(link.path);
-            const isNotificationsLink = link.path === '/notifications' || link.path === '/admin/notifications';
-            return (
-              <Link
-                key={link.path}
-                to={link.path}
-                onClick={(e) => handleNavClick(e, link.path)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  color: active ? 'var(--text-on-primary)' : 'var(--text-secondary)',
-                  background: active ? 'var(--fb-blue)' : 'transparent',
-                  borderRadius: '8px',
-                  padding: '8px 16px',
-                  transition: 'all 0.2s ease',
-                  boxShadow: active ? '0 2px 8px rgba(24, 119, 242, 0.3)' : 'none'
-                }}
-              >
-                <Icon name={link.icon} active={active} size={18} />
-                {link.label}
-                {isNotificationsLink && unreadCount > 0 && (
-                  <span
-                    style={{
-                      marginLeft: '6px',
-                      minWidth: '18px',
-                      height: '18px',
-                      padding: '0 6px',
-                      borderRadius: '999px',
-                      background: 'var(--danger-primary)',
-                      color: 'var(--text-on-primary)',
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      lineHeight: '18px',
-                      textAlign: 'center'
-                    }}
-                  >
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* User cluster */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {(['youth', 'organisation', 'admin', 'org_admin', 'staff', 'trainee'].includes(user?.role)) && (
-            <button
-              onClick={() => navigate(getMenuPath())}
-              title="Menu"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: '1px solid var(--fb-blue)',
-                color: 'var(--fb-blue)',
-                background: 'var(--fb-blue-subtle)',
-                borderRadius: '10px',
-                width: '40px',
-                height: '40px',
-                cursor: 'pointer'
-              }}
-            >
-              <Icon name="menu" size={16} />
-            </button>
-          )}
-
-        </div>
-      </nav>
-
-      {/* Mobile top bar */}
-      <nav
-        className="fh-mobile-only"
-        style={{
-          background: 'var(--bg-card)',
-          backdropFilter: 'saturate(180%) blur(12px)',
-          WebkitBackdropFilter: 'saturate(180%) blur(12px)',
-          borderBottom: '1px solid var(--border-color)',
-          padding: '0 16px',
-          height: '56px',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          position: 'sticky',
-          top: 0,
-          zIndex: 100
-        }}
-      >
-        <Link
-          to={homePath}
-          onClick={(e) => handleNavClick(e, homePath)}
-          aria-label="SkillBridge home"
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', textDecoration: 'none' }}
-        >
-          <img
-            src={skillBridgeLogo}
-            alt=""
-            style={{ width: '38px', height: '30px', objectFit: 'contain', background: '#fff', borderRadius: '6px' }}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
-            <span style={{
-              fontSize: '0.98rem',
-              fontWeight: 900,
-              color: 'var(--text-primary)',
-              letterSpacing: '-0.5px',
-              whiteSpace: 'nowrap'
-            }}>
-              SkillBridge
+        {compact ? (
+          <>
+            <span className="fh-mobile-bottom-nav__icon">
+              <Icon name={link.icon} active={active} size={20} />
+              {isNotificationsLink && unreadCount > 0 && (
+                <span className="fh-mobile-bottom-nav__badge">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
             </span>
-            {currentLabel && (
-              <span style={{
-                fontSize: '0.62rem',
-                fontWeight: 700,
-                color: 'var(--fb-blue)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                marginTop: '2px'
-              }}>
-                {currentLabel}
+            <span>{link.label}</span>
+          </>
+        ) : (
+          <>
+            <span className="fh-nav-link__icon">
+              <Icon name={link.icon} active={active} size={19} />
+            </span>
+            <span className="fh-nav-link__label">{link.label}</span>
+            {isNotificationsLink && unreadCount > 0 && (
+              <span className="fh-icon-button__badge">
+                {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}
-          </div>
-        </Link>
+          </>
+        )}
+      </Link>
+    );
+  };
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          {(['youth', 'organisation', 'admin', 'org_admin', 'staff', 'trainee'].includes(user?.role)) && (
-            <button
-              onClick={() => navigate(getMenuPath())}
-              aria-label="Menu"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'transparent',
-                color: 'var(--fb-blue)',
-                border: 'none',
-                padding: '8px',
-                minHeight: '44px',
-                minWidth: '44px',
-                cursor: 'pointer',
-                borderRadius: '8px'
-              }}
-            >
-              <Icon name="menu" size={20} />
-            </button>
-          )}
+  return (
+    <div className={`fh-app-shell${sidebarCollapsed ? ' fh-app-shell--collapsed' : ''}`}>
+      <aside className="fh-app-sidebar" aria-label="Workspace navigation">
+        <div className="fh-sidebar-brand">
+          <Link className="fh-sidebar-brand__link" to={homePath} aria-label="SkillBridge home">
+            <img src={skillBridgeLogo} alt="" />
+            <span>SkillBridge</span>
+          </Link>
+          <button
+            type="button"
+            className="fh-sidebar-toggle"
+            aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+            aria-pressed={sidebarCollapsed}
+            onClick={() => setSidebarCollapsed(value => !value)}
+          >
+            <Icon name="menu" size={18} />
+          </button>
         </div>
-      </nav>
 
-      {/* Mobile bottom navigation */}
-      <nav
-        className="fh-mobile-only"
-        style={{
-          background: 'var(--bg-card)',
-          backdropFilter: 'saturate(180%) blur(12px)',
-          WebkitBackdropFilter: 'saturate(180%) blur(12px)',
-          borderTop: '1px solid var(--border-color)',
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 'var(--bottom-nav-height)',
-          paddingBottom: 'env(safe-area-inset-bottom, 0)',
-          zIndex: 1000,
-          alignItems: 'stretch',
-          justifyContent: 'space-around',
-          boxShadow: '0 -2px 16px rgba(0, 0, 0, 0.3)'
-        }}
-      >
-        {links.map(link => {
-          const active = isActive(link.path);
-          const isNotificationsLink = link.path === '/notifications' || link.path === '/admin/notifications';
-          return (
+        <div className="fh-sidebar-account">
+          <span className="fh-sidebar-account__avatar" aria-hidden="true">{initials}</span>
+          <span className="fh-sidebar-account__identity">
+            <span className="fh-sidebar-account__name">{displayName}</span>
+            <span className="fh-sidebar-account__role">{roleLabel}</span>
+          </span>
+        </div>
+
+        <span className="fh-sidebar-section-label">Workspace</span>
+        <nav className="fh-sidebar-navigation" aria-label="Main navigation">
+          {links.map(link => renderLink(link))}
+        </nav>
+
+        <div className="fh-sidebar-footer">
+          <Link
+            className="fh-nav-link"
+            to={getAccountPath()}
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Account settings"
+            title={sidebarCollapsed ? 'Account settings' : undefined}
+          >
+            <span className="fh-nav-link__icon"><Icon name="settings" size={19} /></span>
+            <span className="fh-nav-link__label">Account settings</span>
+          </Link>
+        </div>
+      </aside>
+
+      <header className="fh-app-topbar">
+        <Link className="fh-topbar-brand" to={homePath} aria-label="SkillBridge home">
+          <img src={skillBridgeLogo} alt="" />
+          <span>SkillBridge</span>
+        </Link>
+        <div className="fh-topbar-context">
+          <span className="fh-topbar-context__title">{currentLabel}</span>
+          <span className="fh-topbar-context__role">{roleLabel} workspace</span>
+        </div>
+        <div className="fh-topbar-actions">
+          {notificationLink && (
             <Link
-              key={link.path}
-              to={link.path}
-              onClick={(e) => handleNavClick(e, link.path)}
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '3px',
-                minWidth: '44px',
-                padding: '6px 4px',
-                color: active ? 'var(--fb-blue)' : 'var(--text-muted)',
-                textDecoration: 'none',
-                transition: 'color 0.2s ease'
-              }}
+              to={notificationLink.path}
+              className="fh-icon-button"
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              title="Notifications"
             >
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '52px',
-                height: '28px',
-                borderRadius: '14px',
-                background: active ? 'rgba(24, 119, 242, 0.15)' : 'transparent',
-                transition: 'background 0.2s ease'
-              }}>
-                <div style={{ position: 'relative', width: '22px', height: '22px' }}>
-                  <Icon name={link.icon} active={active} size={22} />
-                  {isNotificationsLink && unreadCount > 0 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: '-7px',
-                        right: '-10px',
-                        minWidth: '16px',
-                        height: '16px',
-                        padding: '0 4px',
-                        borderRadius: '999px',
-                        background: 'var(--danger-primary)',
-                        color: 'var(--text-on-primary)',
-                        fontSize: '0.62rem',
-                        fontWeight: 800,
-                        lineHeight: '16px',
-                        textAlign: 'center'
-                      }}
-                    >
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <span style={{
-                fontSize: '0.66rem',
-                fontWeight: active ? 800 : 600,
-                letterSpacing: '0.02em'
-              }}>
-                {link.label}
-              </span>
+              <Icon name="bell" size={19} />
+              {unreadCount > 0 && (
+                <span className="fh-icon-button__badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
+              )}
             </Link>
-          );
-        })}
+          )}
+          <div className="fh-account-control" ref={accountControlRef}>
+            <button
+              type="button"
+              className="fh-user-button"
+              aria-haspopup="true"
+              aria-expanded={accountMenuOpen}
+              aria-label={`${displayName}, account menu`}
+              onClick={() => setAccountMenuOpen(open => !open)}
+            >
+              <span className="fh-user-avatar" aria-hidden="true">{initials}</span>
+              <span className="fh-user-button__label">{displayName}</span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+            {accountMenuOpen && (
+              <div className="fh-account-menu">
+                <Link to={getAccountPath()} onClick={() => setAccountMenuOpen(false)}>
+                  Account settings
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+        <nav className="fh-tablet-navigation" aria-label="Main navigation">
+          {links.map(link => {
+            const active = isActive(link.path);
+            return (
+              <Link
+                key={link.path}
+                to={link.path}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              >
+                <Icon name={link.icon} active={active} size={17} />
+                {link.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </header>
+
+      <div className="fh-nav-spacer" aria-hidden="true" />
+      <nav className="fh-mobile-bottom-nav" aria-label="Main navigation">
+        {links.map(link => renderLink(link, true))}
       </nav>
-    </>
+    </div>
   );
 };
 

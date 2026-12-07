@@ -1,0 +1,243 @@
+.public-page {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 56px) 20px 56px;
+}
+
+.public-page--narrow {
+  max-width: 820px;
+}
+
+.public-page__heading {
+  max-width: 760px;
+  margin: 0 auto 24px;
+  text-align: center;
+}
+
+.public-page__eyebrow {
+  margin-bottom: 7px;
+  color: var(--fb-blue);
+  font-size: 0.76rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.public-page__heading h1,
+.public-info-card h1 {
+  color: var(--text-primary);
+  font-size: clamp(1.7rem, 5vw, 2.45rem);
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.public-page__heading > p:last-child,
+.public-info-card > p,
+.public-course-card > p {
+  margin-top: 10px;
+  color: var(--text-secondary);
+  line-height: 1.65;
+}
+
+.preview-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 18px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  padding: 14px;
+  font-size: 0.88rem;
+}
+
+.catalogue-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  padding: 14px;
+}
+
+.catalogue-controls label,
+.public-contact-form label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.catalogue-controls input,
+.catalogue-controls select,
+.public-contact-form input,
+.public-contact-form textarea {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 9px 11px;
+  font: inherit;
+}
+
+.public-course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 14px;
+}
+
+.public-course-card,
+.public-info-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  padding: 18px;
+  box-shadow: var(--card-shadow);
+}
+
+.public-course-card h2 {
+  color: var(--text-primary);
+  font-size: 1.1rem;
+}
+
+.public-course-card .public-page__eyebrow {
+  margin: 0;
+}
+
+.preview-badge {
+  width: fit-content;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  padding: 4px 9px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.public-course-card dl,
+.public-detail-list {
+  display: grid;
+  gap: 8px;
+}
+
+.public-course-card dl div,
+.public-detail-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.public-course-card dt,
+.public-detail-list dt {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.public-course-card dd,
+.public-detail-list dd {
+  color: var(--text-primary);
+  text-align: right;
+}
+
+.public-course-card > a,
+.public-page__text-link {
+  color: var(--fb-blue);
+  font-weight: 800;
+}
+
+.public-page__state {
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  padding: 24px;
+  text-align: center;
+}
+
+.public-page__footnote {
+  margin: 22px 0 12px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.public-page__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--fb-blue);
+  color: var(--text-on-primary);
+  cursor: pointer;
+  padding: 10px 15px;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.public-page__button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.public-info-card h2 {
+  color: var(--text-primary);
+  font-size: 1.1rem;
+}
+
+.public-info-card p + p {
+  margin-top: 8px;
+}
+
+.public-detail-list {
+  margin: 18px 0;
+}
+
+.public-page__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.public-faq-list {
+  display: grid;
+  gap: 12px;
+}
+
+.public-faq-list summary {
+  color: var(--text-primary);
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.public-faq-list details[open] p {
+  margin-top: 10px;
+  color: var(--text-secondary);
+}
+
+.public-contact-form {
+  display: grid;
+  gap: 14px;
+}
+
+@media (max-width: 680px) {
+  .catalogue-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .public-detail-list div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+}

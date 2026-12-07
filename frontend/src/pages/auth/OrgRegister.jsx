@@ -49,7 +49,7 @@ const OrgRegister = () => {
       justifyContent: 'center',
       padding: '24px 16px'
     }}>
-      <div style={{
+      <div className="fh-auth-card" style={{
         width: '100%',
         maxWidth: '480px',
         padding: '32px 20px',

@@ -10,6 +10,11 @@ export const getCourse = async (id) => {
   return response.data;
 };
 
+export const getCourseClassroom = async (courseId) => {
+  const response = await api.get(`/youth/courses/${courseId}/classroom`);
+  return response.data;
+};
+
 export const getCourseEngagement = async (id) => {
   const response = await api.get(`/youth/courses/${id}/engagement`);
   return response.data;
@@ -37,6 +42,70 @@ export const getOrgDiscoverCourses = async () => {
 
 export const getOrgCourse = async (id) => {
   const response = await api.get(`/org/courses/${id}`);
+  return response.data;
+};
+
+export const getCourseCurriculum = async (courseId) => {
+  const response = await api.get(`/org/courses/${courseId}/curriculum`);
+  return response.data;
+};
+
+export const createCurriculumSection = async (courseId, data) => {
+  const response = await api.post(`/org/courses/${courseId}/curriculum/sections`, data);
+  return response.data;
+};
+
+export const updateCurriculumSection = async (courseId, sectionId, data) => {
+  const response = await api.patch(
+    `/org/courses/${courseId}/curriculum/sections/${sectionId}`,
+    data
+  );
+  return response.data;
+};
+
+export const deleteCurriculumSection = async (courseId, sectionId) => {
+  const response = await api.delete(
+    `/org/courses/${courseId}/curriculum/sections/${sectionId}`
+  );
+  return response.data;
+};
+
+export const reorderCurriculumSections = async (courseId, sectionIds) => {
+  const response = await api.patch(
+    `/org/courses/${courseId}/curriculum/sections/order`,
+    { sectionIds }
+  );
+  return response.data;
+};
+
+export const createCurriculumLesson = async (courseId, sectionId, data) => {
+  const response = await api.post(
+    `/org/courses/${courseId}/curriculum/sections/${sectionId}/lessons`,
+    data
+  );
+  return response.data;
+};
+
+export const updateCurriculumLesson = async (courseId, sectionId, lessonId, data) => {
+  const response = await api.patch(
+    `/org/courses/${courseId}/curriculum/sections/${sectionId}/lessons/${lessonId}`,
+    data
+  );
+  return response.data;
+};
+
+export const deleteCurriculumLesson = async (courseId, sectionId, lessonId) => {
+  const response = await api.delete(
+    `/org/courses/${courseId}/curriculum/sections/${sectionId}/lessons/${lessonId}`
+  );
+  return response.data;
+};
+
+export const reorderCurriculumLessons = async (courseId, sectionId, lessonIds) => {
+  const response = await api.patch(
+    `/org/courses/${courseId}/curriculum/sections/${sectionId}/lessons/order`,
+    { lessonIds }
+  );
   return response.data;
 };
 

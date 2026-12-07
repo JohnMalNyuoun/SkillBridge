@@ -17,6 +17,8 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [applicationStatusFilter, setApplicationStatusFilter] = useState('all');
+  const [applicationCourseFilter, setApplicationCourseFilter] = useState('all');
   const [memberForm, setMemberForm] = useState({
     fullName: '',
     email: '',
@@ -73,14 +75,15 @@ const Dashboard = () => {
 
   if (loading) return <Loader />;
 
-  const totalCourses = courses.length;
   const totalApplications = applications.length;
   const pendingApplications = applications.filter((a) => a.status === 'submitted').length;
+  const publishedCourses = courses.filter((course) => course.status === 'published').length;
+  const completedApplications = applications.filter((application) => application.completionStatus === 'completed').length;
 
   const statCards = [
-    { label: `Courses (${totalCourses})`, value: totalCourses, link: '/org/courses' },
-    { label: `Applications (${totalApplications})`, value: totalApplications, link: '/org/applications' },
-    { label: 'Pending Review', value: pendingApplications, link: '/org/applications?status=submitted' }
+    { label: 'Applications received', value: totalApplications, link: '/org/applications' },
+    { label: 'Published courses', value: publishedCourses, link: '/org/courses' },
+    { label: 'Completion records', value: completedApplications, link: '/org/impact' }
   ];
 
   const quickActions = [
@@ -117,6 +120,25 @@ const Dashboard = () => {
   const filteredActions = q
     ? quickActions.filter((item) => `${item.title} ${item.desc}`.toLowerCase().includes(q))
     : quickActions;
+  const filteredApplications = applications.filter((application) => {
+    const matchesStatus = applicationStatusFilter === 'all' || application.status === applicationStatusFilter;
+    const courseId = application.course?._id || application.courseId;
+    const matchesCourse = applicationCourseFilter === 'all'
+      || String(courseId || '') === applicationCourseFilter;
+    const searchableText = [
+      application.youth?.fullName,
+      application.course?.title,
+      application.status?.replace(/_/g, ' ')
+    ].filter(Boolean).join(' ').toLowerCase();
+    const matchesSearch = !q || searchableText.includes(q);
+    return matchesStatus && matchesCourse && matchesSearch;
+  });
+  const applicationStages = [
+    { value: 'submitted', label: 'Submitted' },
+    { value: 'under_review', label: 'Under review' },
+    { value: 'shortlisted', label: 'Shortlisted' },
+    { value: 'accepted', label: 'Accepted' }
+  ];
   const memberFieldStyle = {
     width: '100%',
     minWidth: 0,
@@ -128,11 +150,11 @@ const Dashboard = () => {
   };
 
   return (
-    <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
+    <div className="dashboard-shell dashboard-shell--green" style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
       <Navbar />
 
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-base) 0%, var(--fb-blue-subtle) 100%)',
+        background: 'linear-gradient(135deg, var(--bg-base) 0%, var(--workspace-accent-soft) 100%)',
         padding: '32px 20px 36px'
       }}>
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>
@@ -152,82 +174,139 @@ const Dashboard = () => {
       </div>
 
       <div className="fh-container">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '20px' }}>
-          <input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search dashboard"
-            style={{
-              flex: '1 1 260px',
-              maxWidth: '420px',
-              padding: '10px 12px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-section-alt)',
-              color: 'var(--text-primary)'
-            }}
-          />
+        <form
+          className="dashboard-controls"
+          aria-label="Organisation dashboard controls"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSearchTerm(searchInput);
+          }}
+        >
+          <label>
+            Search applications
+            <input
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Learner or course"
+            />
+          </label>
+          <label>
+            Application status
+            <select
+              value={applicationStatusFilter}
+              onChange={(event) => setApplicationStatusFilter(event.target.value)}
+            >
+              <option value="all">All statuses</option>
+              <option value="submitted">Submitted</option>
+              <option value="under_review">Under review</option>
+              <option value="shortlisted">Shortlisted</option>
+              <option value="accepted">Accepted</option>
+              <option value="rejected">Rejected</option>
+              <option value="withdrawn">Withdrawn</option>
+            </select>
+          </label>
+          <label>
+            Course
+            <select
+              value={applicationCourseFilter}
+              onChange={(event) => setApplicationCourseFilter(event.target.value)}
+            >
+              <option value="all">All courses</option>
+              {courses.map((course) => (
+                <option key={course._id} value={String(course._id)}>{course.title}</option>
+              ))}
+            </select>
+          </label>
           <button
-            type="button"
-            onClick={() => setSearchTerm(searchInput)}
+            type="submit"
             style={{
-              background: 'var(--fb-blue)',
-              color: 'var(--text-on-primary)',
-              border: 'none',
-              borderRadius: '999px',
-              padding: '10px 14px',
-              fontSize: '0.84rem',
+              minHeight: '42px',
+              border: 0,
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--workspace-accent)',
+              color: '#fff',
               fontWeight: 800,
-              cursor: 'pointer'
+              padding: '9px 16px'
             }}
           >
             Search
           </button>
-          <Link
-            to="/org/settings"
-            style={{
-              color: 'var(--fb-blue)',
-              fontSize: '0.86rem',
-              fontWeight: 800,
-              textDecoration: 'none'
-            }}
-          >
-            Menu: Settings
-          </Link>
-        </div>
+        </form>
 
-        <div style={{ display: 'grid', gap: '10px', marginBottom: '28px' }}>
-          {filteredStatCards.map((stat, i) => (
-            <Link key={i} to={stat.link} style={{ textDecoration: 'none' }}>
-              <div style={{
-                borderBottom: stat.label === 'Pending Review' && pendingApplications > 0
-                  ? '1px solid var(--fb-blue)' : '1px solid var(--border-color)',
-                padding: '10px 0',
-                display: 'flex',
-                alignItems: 'baseline',
-                justifyContent: 'space-between',
-                gap: '12px',
-                cursor: 'pointer'
-              }}>
-                <div style={{
-                  fontSize: '1.2rem',
-                  fontWeight: 800,
-                  color: 'var(--fb-blue)'
-                }}>
-                  {stat.value}
-                </div>
-                <div style={{
-                  fontSize: '0.86rem',
-                  color: 'var(--text-secondary)',
-                  fontWeight: 700,
-                  textAlign: 'right'
-                }}>
-                  {stat.label}
-                </div>
-              </div>
+        <div className="dashboard-metric-grid" aria-label="Organisation summary">
+          {filteredStatCards.map((stat) => (
+            <Link key={stat.label} className="dashboard-metric-card" to={stat.link}>
+              <span className="dashboard-metric-card__label">{stat.label}</span>
+              <span className="dashboard-metric-card__value">{stat.value}</span>
             </Link>
           ))}
         </div>
+
+        <section className="dashboard-workspace" aria-label="Application pipeline">
+          <div className="dashboard-panel">
+            <h2>Application pipeline</h2>
+            <div className="dashboard-funnel">
+              {applicationStages.map((stage) => (
+                <button
+                  key={stage.value}
+                  type="button"
+                  className="dashboard-funnel__step"
+                  aria-pressed={applicationStatusFilter === stage.value}
+                  onClick={() => setApplicationStatusFilter((current) => (
+                    current === stage.value ? 'all' : stage.value
+                  ))}
+                >
+                  <span className="dashboard-funnel__label">{stage.label}</span>
+                  <span className="dashboard-funnel__value">
+                    {applications.filter((application) => application.status === stage.value).length}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="dashboard-panel">
+            <div className="dashboard-table-heading">
+              <div>
+                <h2>Recent applications</h2>
+                <p>{filteredApplications.length} matching record{filteredApplications.length === 1 ? '' : 's'}</p>
+              </div>
+              <Link to="/org/applications" style={{ color: 'var(--workspace-accent)', fontSize: '0.8rem', fontWeight: 800 }}>
+                View all
+              </Link>
+            </div>
+            {filteredApplications.length === 0 ? (
+              <div className="dashboard-table-empty">No applications match these filters.</div>
+            ) : (
+              <div className="fh-data-table-wrap">
+                <table className="fh-data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Learner</th>
+                      <th scope="col">Course</th>
+                      <th scope="col">Applied</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredApplications.slice(0, 8).map((application) => (
+                      <tr key={application._id}>
+                        <td>{application.youth?.fullName || 'Applicant'}</td>
+                        <td>{application.course?.title || 'Course application'}</td>
+                        <td>{application.createdAt ? new Date(application.createdAt).toLocaleDateString() : '—'}</td>
+                        <td>
+                          <span className="dashboard-status-tag">
+                            {(application.status || 'unknown').replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
 
         {canManageTeam && (
           <>
@@ -268,7 +347,7 @@ const Dashboard = () => {
                             {chat.participantCount} participants
                           </p>
                         </div>
-                        <span style={{ color: 'var(--fb-blue)', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                        <span style={{ color: 'var(--workspace-accent)', fontWeight: 800, whiteSpace: 'nowrap' }}>
                           Open →
                         </span>
                       </article>
@@ -352,7 +431,7 @@ const Dashboard = () => {
                     borderRadius: '9px',
                     padding: '10px 14px',
                     color: 'var(--text-on-primary)',
-                    background: 'var(--fb-blue)',
+                    background: 'var(--workspace-accent)',
                     fontWeight: 800,
                     cursor: creatingMember ? 'wait' : 'pointer'
                   }}
@@ -419,7 +498,7 @@ const Dashboard = () => {
             {filteredActions.map((action, i) => (
               <Link key={i} to={action.link} style={{ textDecoration: 'none' }}>
                 <div style={{
-                  borderBottom: `1px solid ${action.urgent ? 'var(--fb-blue)' : 'var(--border-color)'}`,
+                  borderBottom: `1px solid ${action.urgent ? 'var(--workspace-accent)' : 'var(--border-color)'}`,
                   padding: '10px 0',
                   cursor: 'pointer',
                   transition: 'var(--transition)'
@@ -434,7 +513,7 @@ const Dashboard = () => {
                     {action.urgent && (
                       <span style={{
                         marginLeft: '8px',
-                        background: 'var(--fb-blue)',
+                        background: 'var(--workspace-accent)',
                         color: 'var(--text-on-primary)',
                         fontSize: '0.7rem',
                         fontWeight: 800,

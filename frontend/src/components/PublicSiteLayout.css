@@ -1,0 +1,119 @@
+.public-site {
+  min-height: 100vh;
+  background: var(--bg-base);
+  color: var(--text-primary);
+}
+
+.public-site__header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-card);
+}
+
+.public-site__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1160px;
+  min-height: 66px;
+  margin: 0 auto;
+  padding: 8px 20px;
+}
+
+.public-site__brand,
+.public-site__links,
+.public-site__footer nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.public-site__brand {
+  color: var(--text-primary);
+  font-size: 1.15rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.public-site__brand img {
+  width: 40px;
+  height: 34px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.public-site__links,
+.public-site__footer nav {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.public-site__links a,
+.public-site__footer nav a {
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  font-weight: 700;
+  padding: 8px;
+}
+
+.public-site__links a:hover,
+.public-site__footer nav a:hover {
+  color: var(--fb-blue);
+}
+
+.public-site__links .public-site__sign-in {
+  border-radius: 9px;
+  background: var(--fb-blue);
+  color: var(--text-on-primary);
+  padding: 9px 14px;
+}
+
+.public-site__footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 32px 20px 88px;
+  border-top: 1px solid var(--border-color);
+}
+
+.public-site__footer strong {
+  color: var(--fb-blue);
+  font-size: 1.05rem;
+}
+
+.public-site__footer p {
+  margin-top: 5px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 720px) {
+  .public-site__nav,
+  .public-site__footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .public-site__links {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  .public-site__links a {
+    padding: 7px 5px;
+    font-size: 0.82rem;
+  }
+
+  .public-site__footer nav {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+}

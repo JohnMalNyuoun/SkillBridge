@@ -21,6 +21,8 @@ const Home = () => {
   const [reactingCourseId, setReactingCourseId] = useState('');
   const [commentingCourseId, setCommentingCourseId] = useState('');
   const [appliedCourseIds, setAppliedCourseIds] = useState(new Set());
+  const [applications, setApplications] = useState([]);
+  const [applicationStatusFilter, setApplicationStatusFilter] = useState('all');
   const [filters, setFilters] = useState({ search: '', category: '', deliveryMode: '' });
 
   useEffect(() => {
@@ -33,7 +35,9 @@ const Home = () => {
 
         setCourses(coursesRes.data || []);
 
-        const appliedIds = new Set((appsRes.data || []).map((app) => app.course?._id).filter(Boolean));
+        const learnerApplications = appsRes.data || [];
+        setApplications(learnerApplications);
+        const appliedIds = new Set(learnerApplications.map((app) => app.course?._id).filter(Boolean));
         setAppliedCourseIds(appliedIds);
       } catch (err) {
         setError(err?.response?.data?.message || 'Failed to load course feed');
@@ -69,6 +73,24 @@ const Home = () => {
       && (!filters.category || course.category === filters.category)
       && (!filters.deliveryMode || course.deliveryMode === filters.deliveryMode);
   });
+  const acceptedApplications = applications.filter((application) => application.status === 'accepted');
+  const applicationStages = [
+    { value: 'submitted', label: 'Submitted' },
+    { value: 'under_review', label: 'Under review' },
+    { value: 'shortlisted', label: 'Shortlisted' },
+    { value: 'accepted', label: 'Accepted' }
+  ];
+  const filteredApplications = applications
+    .filter((application) => {
+      const matchesStatus = applicationStatusFilter === 'all' || application.status === applicationStatusFilter;
+      const applicationSearch = [
+        application.course?.title,
+        application.status?.replace(/_/g, ' ')
+      ].filter(Boolean).join(' ').toLowerCase();
+      const matchesSearch = !searchTerm || applicationSearch.includes(searchTerm);
+      return matchesStatus && matchesSearch;
+    })
+    .sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
 
   const updateCourseEngagement = (courseId, updater) => {
     setCourses((prev) => prev.map((course) => {
@@ -136,10 +158,10 @@ const Home = () => {
   };
 
   return (
-    <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
+    <div className="dashboard-shell" style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
       <Navbar />
 
-      <div className="fh-container" style={{ maxWidth: '840px' }}>
+      <main className="fh-container">
         <header style={{ marginBottom: '18px', padding: '8px 0 4px' }}>
           <p style={{
             color: 'var(--fb-blue)',
@@ -157,90 +179,145 @@ const Home = () => {
             fontWeight: 900,
             marginBottom: '4px'
           }}>
-            Course Feed
+            Learner dashboard
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            Discover, react to, and share opportunities posted by organisations.
+            Review your applications, continue accepted courses, and discover opportunities.
           </p>
           <p style={{ color: 'var(--fb-blue-dark)', fontSize: '0.8rem', marginTop: '6px' }}>
             Active courses only: expired application deadlines are hidden.
           </p>
         </header>
 
-        <section
-          aria-label="Filter courses"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-            gap: '10px',
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border-color)',
-            borderRadius: '14px',
-            boxShadow: 'var(--card-shadow)',
-            padding: '14px',
-            marginBottom: '18px'
-          }}
-        >
-          <input
-            type="search"
-            aria-label="Search courses"
-            placeholder="Search courses or organisations..."
-            value={filters.search}
-            onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
-            style={{
-              minWidth: 0,
-              minHeight: '42px',
-              padding: '9px 12px',
-              color: 'var(--text-primary)',
-              background: 'var(--bg-section-alt)',
-              border: '1px solid var(--border-color)',
-              borderRadius: '10px',
-              fontSize: '0.86rem'
-            }}
-          />
-          <select
-            aria-label="Filter by category"
-            value={filters.category}
-            onChange={(event) => setFilters((current) => ({ ...current, category: event.target.value }))}
-            style={{
-              minHeight: '42px',
-              padding: '9px 12px',
-              color: 'var(--text-primary)',
-              background: 'var(--bg-section-alt)',
-              border: '1px solid var(--border-color)',
-              borderRadius: '10px',
-              fontSize: '0.86rem'
-            }}
-          >
-            <option value="">All categories</option>
-            {COURSE_CATEGORIES.map((category) => (
-              <option key={category.value} value={category.value}>{category.label}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter by delivery mode"
-            value={filters.deliveryMode}
-            onChange={(event) => setFilters((current) => ({ ...current, deliveryMode: event.target.value }))}
-            style={{
-              minHeight: '42px',
-              padding: '9px 12px',
-              color: 'var(--text-primary)',
-              background: 'var(--bg-section-alt)',
-              border: '1px solid var(--border-color)',
-              borderRadius: '10px',
-              fontSize: '0.86rem'
-            }}
-          >
-            <option value="">All delivery modes</option>
-            {DELIVERY_MODES.map((mode) => (
-              <option key={mode.value} value={mode.value}>{mode.label}</option>
-            ))}
-          </select>
+        <section className="dashboard-metric-grid" aria-label="Learner summary">
+          <a className="dashboard-metric-card" href="#course-discovery">
+            <span className="dashboard-metric-card__label">Available courses</span>
+            <span className="dashboard-metric-card__value">{error ? '—' : courses.length}</span>
+          </a>
+          <a className="dashboard-metric-card" href="#my-applications">
+            <span className="dashboard-metric-card__label">My applications</span>
+            <span className="dashboard-metric-card__value">{error ? '—' : applications.length}</span>
+          </a>
+          <Link className="dashboard-metric-card" to="/my-courses">
+            <span className="dashboard-metric-card__label">Accepted courses</span>
+            <span className="dashboard-metric-card__value">{error ? '—' : acceptedApplications.length}</span>
+          </Link>
         </section>
 
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', fontWeight: 700, marginBottom: '12px' }}>
-          {visibleCourses.length} {visibleCourses.length === 1 ? 'course' : 'courses'} found
-        </p>
+        <section className="dashboard-workspace" aria-label="Learner application overview">
+          <div className="dashboard-panel">
+            <h2>Application progress</h2>
+            <div className="dashboard-funnel">
+              {applicationStages.map((stage) => (
+                <button
+                  key={stage.value}
+                  type="button"
+                  className="dashboard-funnel__step"
+                  aria-pressed={applicationStatusFilter === stage.value}
+                  onClick={() => setApplicationStatusFilter((current) => (
+                    current === stage.value ? 'all' : stage.value
+                  ))}
+                >
+                  <span className="dashboard-funnel__label">{stage.label}</span>
+                  <span className="dashboard-funnel__value">
+                    {applications.filter((application) => application.status === stage.value).length}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <Link to="/my-courses" style={{ display: 'inline-block', marginTop: '14px', color: 'var(--workspace-accent)', fontSize: '0.84rem', fontWeight: 800 }}>
+              Continue learning
+            </Link>
+          </div>
+
+          <div className="dashboard-panel" id="my-applications">
+            <div className="dashboard-table-heading">
+              <div>
+                <h2>My applications</h2>
+                <p>{filteredApplications.length} matching record{filteredApplications.length === 1 ? '' : 's'}</p>
+              </div>
+            </div>
+            {filteredApplications.length === 0 ? (
+              <div className="dashboard-table-empty">
+                {applications.length ? 'No applications match these filters.' : 'Your applications will appear here.'}
+              </div>
+            ) : (
+              <div className="fh-data-table-wrap">
+                <table className="fh-data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Course</th>
+                      <th scope="col">Applied</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredApplications.slice(0, 8).map((application) => (
+                      <tr key={application._id}>
+                        <td>{application.course?.title || 'Course application'}</td>
+                        <td>{application.createdAt ? new Date(application.createdAt).toLocaleDateString() : '—'}</td>
+                        <td>
+                          <span className="dashboard-status-tag">
+                            {(application.status || 'unknown').replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section id="course-discovery" aria-labelledby="course-discovery-heading">
+          <div style={{ marginBottom: '14px' }}>
+            <h2 id="course-discovery-heading" style={{ color: 'var(--text-primary)', fontSize: '1.2rem', fontWeight: 850 }}>
+              Explore courses
+            </h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+              {visibleCourses.length} {visibleCourses.length === 1 ? 'course' : 'courses'} match your filters.
+            </p>
+          </div>
+
+        <section aria-label="Filter courses" className="dashboard-controls">
+          <label>
+            Search courses
+            <input
+              type="search"
+              aria-label="Search courses"
+              placeholder="Search courses or organisations"
+              value={filters.search}
+              onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
+            />
+          </label>
+          <label>
+            Category
+            <select
+              aria-label="Filter by category"
+              value={filters.category}
+              onChange={(event) => setFilters((current) => ({ ...current, category: event.target.value }))}
+            >
+              <option value="">All categories</option>
+              {COURSE_CATEGORIES.map((category) => (
+                <option key={category.value} value={category.value}>{category.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Delivery mode
+            <select
+              aria-label="Filter by delivery mode"
+              value={filters.deliveryMode}
+              onChange={(event) => setFilters((current) => ({ ...current, deliveryMode: event.target.value }))}
+            >
+              <option value="">All delivery modes</option>
+              {DELIVERY_MODES.map((mode) => (
+                <option key={mode.value} value={mode.value}>{mode.label}</option>
+              ))}
+            </select>
+          </label>
+        </section>
 
         {error && (
           <div
@@ -263,7 +340,7 @@ const Home = () => {
             {courses.length === 0 ? 'No course posts yet.' : 'No courses match these filters. Try a different search.'}
           </div>
         ) : (
-          <section>
+          <section aria-label="Available courses">
             {visibleCourses.map((course, index) => {
               const postState = course.engagement || {
                 reactionsCount: 0,
@@ -563,6 +640,7 @@ const Home = () => {
             })}
           </section>
         )}
+        </section>
 
         <section aria-labelledby="youth-home-updates" style={{ marginTop: '28px' }}>
           <div style={{
@@ -651,7 +729,7 @@ const Home = () => {
             ))
           )}
         </section>
-      </div>
+      </main>
     </div>
   );
 };

@@ -24,6 +24,10 @@ import YouthSettings from './pages/youth/Settings';
 import YouthAccount from './pages/youth/Account';
 import YouthQuickAccess from './pages/youth/QuickAccess';
 import Preferences from './pages/youth/Preferences';
+import CourseClassroom from './pages/youth/CourseClassroom';
+import LearnerAttendance from './pages/learning/LearnerAttendance';
+import LearnerAssessments from './pages/learning/LearnerAssessments';
+import LearnerCertificates from './pages/learning/LearnerCertificates';
 
 // Organisation pages
 import OrgDashboard from './pages/organisation/Dashboard';
@@ -35,6 +39,9 @@ import OrgGroupChats from './pages/organisation/GroupChats';
 import OrgApplications from './pages/organisation/Applications';
 import OrgProfile from './pages/organisation/Profile';
 import OrgSettings from './pages/organisation/Settings';
+import InstructorDashboard from './pages/instructor/Dashboard';
+import InstructorClasses from './pages/instructor/Classes';
+import InstructorAssessments from './pages/instructor/Assessments';
 
 // Admin pages
 import AdminDashboard from './pages/admin/Dashboard';
@@ -48,6 +55,9 @@ import AdminUpdates from './pages/admin/Updates';
 import OrgNotifications from './pages/organisation/Notifications';
 import Landing from './pages/Landing';
 import Updates from './pages/Updates';
+import PublicCourseCatalogue from './pages/PublicCourseCatalogue';
+import PublicCourseDetail from './pages/PublicCourseDetail';
+import PublicInfoPage from './pages/PublicInfoPage';
 import Impact from './pages/organisation/Impact';
 import CourseOutcomes from './pages/organisation/CourseOutcomes';
 import OutcomeForm from './pages/youth/OutcomeForm';
@@ -85,6 +95,14 @@ const OrgRoute = ({ children }) => {
   return children;
 };
 
+const InstructorRoute = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) return <Loader />;
+  if (!user) return <Navigate to="/org/login" />;
+  if (user.role !== 'staff') return <Navigate to="/org/courses" />;
+  return children;
+};
+
 
 const AdminRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -109,6 +127,13 @@ function App () {
 
         <Route path="/" element={<Landing />} />
         <Route path="/updates" element={<Updates />} />
+        <Route path="/catalogue" element={<PublicCourseCatalogue />} />
+        <Route path="/catalogue/:id" element={<PublicCourseDetail />} />
+        <Route path="/about" element={<PublicInfoPage page="about" />} />
+        <Route path="/contact" element={<PublicInfoPage page="contact" />} />
+        <Route path="/help" element={<PublicInfoPage page="help" />} />
+        <Route path="/privacy" element={<PublicInfoPage page="privacy" />} />
+        <Route path="/terms" element={<PublicInfoPage page="terms" />} />
         <Route path="/login" element={<YouthLogin />} />
         <Route path="/register" element={<YouthRegister />} />
         <Route path="/org/login" element={<OrgLogin />} />
@@ -125,6 +150,10 @@ function App () {
         <Route path="/home" element={<YouthRoute><YouthHome /></YouthRoute>} />
         <Route path="/courses" element={<YouthRoute><YouthCourses /></YouthRoute>} />
         <Route path="/my-courses" element={<YouthRoute><MyCourses /></YouthRoute>} />
+        <Route path="/courses/:courseId/classroom" element={<YouthRoute><CourseClassroom /></YouthRoute>} />
+        <Route path="/learning/attendance" element={<YouthRoute><LearnerAttendance /></YouthRoute>} />
+        <Route path="/learning/assessments" element={<YouthRoute><LearnerAssessments /></YouthRoute>} />
+        <Route path="/learning/certificates" element={<YouthRoute><LearnerCertificates /></YouthRoute>} />
         <Route path="/group-chats" element={<YouthRoute><GroupChats /></YouthRoute>} />
         <Route path="/courses/:id" element={<YouthRoute><CourseDetail /></YouthRoute>} />
         <Route path="/applications" element={<YouthRoute><YouthApplications /></YouthRoute>} />
@@ -155,6 +184,9 @@ function App () {
         <Route path="/org/applications" element={<OrgRoute><OrgApplications /></OrgRoute>} />
         <Route path="/org/profile" element={<OrgRoute><OrgProfile /></OrgRoute>} />
         <Route path="/org/settings" element={<OrgRoute><OrgSettings /></OrgRoute>} />
+        <Route path="/instructor/dashboard" element={<InstructorRoute><InstructorDashboard /></InstructorRoute>} />
+        <Route path="/instructor/classes" element={<InstructorRoute><InstructorClasses /></InstructorRoute>} />
+        <Route path="/instructor/assessments" element={<InstructorRoute><InstructorAssessments /></InstructorRoute>} />
 
         {/* Admin */}
         <Route path="/admin/dashboard" element={<AdminRoute><AdminDashboard /></AdminRoute>} />

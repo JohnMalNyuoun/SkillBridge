@@ -340,14 +340,10 @@ const YouthProfile = () => {
             </div>
           </div>
 
+          <div className="youth-profile-layout">
           {/* Profile Header Section */}
-          <div style={{
-            maxWidth: '1200px',
-            margin: '0 auto',
-            padding: '28px 20px',
-            borderBottom: '1px solid var(--border-color)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '20px' }}>
+          <aside className="youth-profile-summary">
+            <div className="youth-profile-summary__content">
               {/* Profile Photo */}
               <div style={{ position: 'relative', width: '128px', height: '128px', flexShrink: 0 }}>
                 <button
@@ -366,7 +362,7 @@ const YouthProfile = () => {
                         height: '128px',
                         borderRadius: '50%',
                         objectFit: 'cover',
-                        border: '3px solid var(--fb-blue)',
+                        border: '3px solid var(--color-forest)',
                         boxShadow: '0 6px 20px rgba(0,0,0,0.25)'
                       }}
                     />
@@ -375,14 +371,14 @@ const YouthProfile = () => {
                       width: '128px',
                       height: '128px',
                       borderRadius: '50%',
-                      background: 'var(--fb-blue)',
+                      background: 'var(--color-forest)',
                       color: 'var(--text-on-primary)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       fontWeight: 900,
                       fontSize: '2.2rem',
-                      border: '3px solid var(--fb-blue)',
+                      border: '3px solid var(--color-forest)',
                       boxShadow: '0 6px 20px rgba(0,0,0,0.25)'
                     }}>
                       {initials}
@@ -428,7 +424,8 @@ const YouthProfile = () => {
               </div>
 
               {/* Username & Bio */}
-              <div style={{ paddingBottom: '6px' }}>
+              <div className="youth-profile-summary__identity">
+                <h1 className="youth-profile-summary__name">{profile?.fullName || 'Youth Profile'}</h1>
                 <p style={{ color: 'var(--fb-blue)', fontSize: '1rem', fontWeight: 700, margin: '0 0 8px 0' }}>
                   @{profile?.username || 'username_not_set'}
                 </p>
@@ -452,10 +449,10 @@ const YouthProfile = () => {
                 ) : null}
               </div>
             </div>
-          </div>
+          </aside>
 
           {/* Main Content Section */}
-          <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '28px 20px' }}>
+          <div className="youth-profile-main">
             {editMode ? (
               <div style={{
                 padding: '0',
@@ -604,11 +601,9 @@ const YouthProfile = () => {
                 </div>
               </div>
             ) : (
-              <section style={{ display: 'grid', gap: '20px' }}>
+              <section className="youth-profile-details">
                 {/* Personal Information */}
-                <div style={{
-                  padding: '2px 2px 6px'
-                }}>
+                <div className="youth-profile-panel youth-profile-panel--info">
                   <h3 style={{ color: 'var(--text-primary)', fontSize: '0.98rem', fontWeight: 800, marginBottom: '10px' }}>
                     Info
                   </h3>
@@ -630,25 +625,19 @@ const YouthProfile = () => {
                 </div>
 
                 {/* My Interests */}
-                <div style={{ padding: '0' }}>
+                <div className="youth-profile-panel">
                   <h3 style={{ color: 'var(--text-primary)', fontSize: '0.98rem', fontWeight: 800, marginBottom: '10px' }}>
                     My Interests
                   </h3>
 
                   {profile?.categoryPreferences && profile.categoryPreferences.length > 0 ? (
-                    <div style={{ display: 'grid', gap: '4px' }}>
+                    <div className="youth-profile-interest-tags">
                       {profile.categoryPreferences.map((category) => (
-                        <p
+                        <span
                           key={category}
-                          style={{
-                            color: 'var(--text-secondary)',
-                            fontSize: '0.86rem',
-                            fontWeight: 600,
-                            margin: 0
-                          }}
                         >
                           {categoryLabelMap[category] || category}
-                        </p>
+                        </span>
                       ))}
                     </div>
                   ) : (
@@ -657,9 +646,7 @@ const YouthProfile = () => {
                 </div>
 
                 {/* Courses Attended */}
-                <div style={{
-                  padding: '0'
-                }}>
+                <div className="youth-profile-panel youth-profile-panel--courses">
                   <h3 style={{ color: 'var(--text-primary)', fontSize: '0.98rem', fontWeight: 800, marginBottom: '12px' }}>
                     Courses
                   </h3>
@@ -689,6 +676,7 @@ const YouthProfile = () => {
                 </div>
               </section>
             )}
+          </div>
           </div>
 
           {/* Photo Preview Modal */}

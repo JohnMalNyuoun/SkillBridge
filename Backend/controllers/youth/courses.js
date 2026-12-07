@@ -1,4 +1,6 @@
+const mongoose = require('mongoose');
 const Course = require('../../models/course');
+const Application = require('../../models/Application');
 const posthog = require('../../config/posthog');
 const CourseEngagement = require('../../models/CourseEngagement');
 const { success, error } = require('../../utils/apiResponse');
@@ -86,6 +88,89 @@ const getAllCourses = async (req, res) => {
 
     return success(res, 200, 'Courses fetched', enrichedCourses);
 
+  } catch (err) {
+    return error(res, 500, err.message);
+  }
+};
+
+// @desc    Get classroom for an accepted learner
+// @route   GET /api/youth/courses/:courseId/classroom
+// @access  Youth with an accepted application
+const getCourseClassroom = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+    if (!mongoose.isObjectIdOrHexString(courseId)) {
+      return error(res, 400, 'Invalid course ID');
+    }
+
+    const application = await Application.findOne({
+      youth: req.user.id,
+      course: courseId,
+      status: 'accepted'
+    })
+      .select('course learningProgress')
+      .lean();
+
+    if (!application) {
+      return error(res, 404, 'Accepted course application not found');
+    }
+
+    const course = await Course.findById(application.course)
+      .select('title description category deliveryMode location startDate endDate coverImage curriculum')
+      .lean();
+
+    if (!course) {
+      return error(res, 404, 'Course not found');
+    }
+
+    const learningProgress = application.learningProgress || {};
+    const curriculum = Array.isArray(course.curriculum)
+      ? course.curriculum.map((section) => ({
+        id: section.id,
+        order: section.order,
+        title: section.title,
+        description: section.description,
+        lessons: Array.isArray(section.lessons)
+          ? section.lessons.map((lesson) => ({
+            id: lesson.id,
+            order: lesson.order,
+            title: lesson.title,
+            description: lesson.description,
+            videoUrl: lesson.videoUrl || null,
+            resources: Array.isArray(lesson.resources)
+              ? lesson.resources.map((resource) => ({
+                title: resource.title,
+                url: resource.url
+              }))
+              : []
+          }))
+          : []
+      }))
+      : [];
+
+    return success(res, 200, 'Course classroom fetched', {
+      course: {
+        _id: course._id,
+        title: course.title,
+        description: course.description,
+        category: course.category,
+        deliveryMode: course.deliveryMode,
+        location: course.location,
+        startDate: course.startDate,
+        endDate: course.endDate,
+        coverImage: course.coverImage || null,
+        curriculum
+      },
+      learningProgress: {
+        completedLessons: Array.isArray(learningProgress.completedLessons)
+          ? learningProgress.completedLessons.map((lesson) => ({
+            lessonId: lesson.lessonId,
+            completedAt: lesson.completedAt
+          }))
+          : [],
+        updatedAt: learningProgress.updatedAt || null
+      }
+    });
   } catch (err) {
     return error(res, 500, err.message);
   }
@@ -265,6 +350,7 @@ const addCourseComment = async (req, res) => {
 module.exports = {
   getAllCourses,
   getCourse,
+  getCourseClassroom,
   getCourseEngagement,
   toggleCourseReaction,
   addCourseComment
