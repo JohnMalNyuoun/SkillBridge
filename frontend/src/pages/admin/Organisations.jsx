@@ -5,6 +5,7 @@ import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
 import api from '../../services/api';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import { AdminFilters, AdminPagination, AdminEmptyState, AdminStatusBadge } from '../../components/admin/AdminComponents';
 
 const Organisations = () => {
   const [organisations, setOrganisations] = useState([]);
@@ -17,6 +18,10 @@ const Organisations = () => {
   const [suspendReason, setSuspendReason] = useState('');
   const [denyModal, setDenyModal] = useState(null);
   const [denyNote, setDenyNote] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [page, setPage] = useState(1);
 
   const fetchOrganisations = async () => {
     try {
@@ -110,6 +115,17 @@ const Organisations = () => {
 
   if (loading) return <Loader />;
 
+  const query = searchTerm.trim().toLowerCase();
+  const visibleOrganisations = organisations
+    .filter((org) => !query || `${org.name || ''} ${org.email || ''} ${org.location || ''}`.toLowerCase().includes(query))
+    .sort((a, b) => sortBy === 'name'
+      ? (a.name || '').localeCompare(b.name || '')
+      : new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(visibleOrganisations.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pagedOrganisations = visibleOrganisations.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   return (
     <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
       <Navbar />
@@ -132,40 +148,36 @@ const Organisations = () => {
 
       <div className="fh-container">
 
-        {/* Filter */}
-        <div style={{ marginBottom: '24px' }}>
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            style={{
-              padding: '10px 14px',
-              fontSize: '0.85rem',
-              color: 'var(--text-primary)',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 'var(--radius)',
-              minWidth: '180px'
-            }}
-          >
-            <option value="">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="suspended">Suspended</option>
-          </select>
-        </div>
+        <AdminFilters>
+          <label>
+            Search organisations
+            <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Name, email or location" />
+          </label>
+          <label>
+            Verification status
+            <select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value); setPage(1); }}>
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          </label>
+          <label>
+            Sort
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="newest">Newest first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </label>
+          <button type="button" className="admin-primary-button" onClick={() => { setSearchTerm(searchInput); setPage(1); }}>Search</button>
+        </AdminFilters>
 
-        {organisations.length === 0 ? (
-          <div style={{
-            textAlign: 'center',
-            padding: '64px 24px',
-            color: 'var(--text-muted)'
-          }}>
-            <p>No organisations found</p>
-          </div>
+        {pagedOrganisations.length === 0 ? (
+          <AdminEmptyState title="No organisations found" description="Try changing the search or verification filter." />
         ) : (
           <div>
-            {organisations.map(org => (
+            {pagedOrganisations.map(org => (
               <div key={org._id} style={{
                 borderBottom: org.status === 'pending' ? '2px solid var(--fb-blue)' : '1px solid var(--border-color)',
                 padding: '20px 0'
@@ -225,9 +237,7 @@ const Organisations = () => {
                   </div>
                   </div>
 
-                  <span className={`fh-badge fh-badge-${org.status}`}>
-                    {org.status}
-                  </span>
+                  <AdminStatusBadge status={org.status}>{org.status}</AdminStatusBadge>
                 </div>
 
                 <p style={{
@@ -276,6 +286,7 @@ const Organisations = () => {
                             {new Date(org.reinstatement.requestedAt).toLocaleString()}
                           </div>
                         )}
+                        <AdminPagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
                       </div>
                     )}
                     {org.reinstatement?.status === 'denied' && (

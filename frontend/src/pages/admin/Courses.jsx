@@ -4,6 +4,7 @@ import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
 import api from '../../services/api';
+import { AdminFilters, AdminPagination, AdminEmptyState, AdminStatusBadge } from '../../components/admin/AdminComponents';
 
 const Courses = () => {
   const [courses, setCourses] = useState([]);
@@ -13,6 +14,8 @@ const Courses = () => {
   const [filterStatus, setFilterStatus] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [page, setPage] = useState(1);
 
   const fetchCourses = async () => {
     try {
@@ -53,8 +56,9 @@ const Courses = () => {
   if (loading) return <Loader />;
 
   const q = searchTerm.trim().toLowerCase();
-  const visibleCourses = q
-    ? courses.filter((course) => {
+  const visibleCourses = courses
+    .filter((course) => {
+      if (!q) return true;
       const title = course.title?.toLowerCase() || '';
       const org = course.organisation?.name?.toLowerCase() || '';
       const location = course.location?.toLowerCase() || '';
@@ -64,7 +68,14 @@ const Courses = () => {
         : '';
       return `${title} ${org} ${location} ${category} ${youthNames}`.includes(q);
     })
-    : [];
+    .sort((a, b) => {
+      if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '');
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(visibleCourses.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pagedCourses = visibleCourses.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
@@ -122,80 +133,36 @@ const Courses = () => {
           </div>
         </div>
 
-        {/* Filter + Search */}
-        <div style={{ marginBottom: '24px', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            style={{
-              padding: '10px 14px',
-              fontSize: '0.85rem',
-              color: 'var(--text-primary)',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 'var(--radius)',
-              minWidth: '180px'
-            }}
-          >
-            <option value="">All Statuses</option>
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-            <option value="closed">Closed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
+        <AdminFilters>
+          <label>
+            Search courses
+            <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Course, organisation or location" />
+          </label>
+          <label>
+            Status
+            <select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value); setPage(1); }}>
+              <option value="">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+              <option value="closed">Closed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label>
+            Sort
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="newest">Newest first</option>
+              <option value="title">Title A–Z</option>
+            </select>
+          </label>
+          <button type="button" className="admin-primary-button" onClick={() => { setSearchTerm(searchInput); setPage(1); }}>Search</button>
+        </AdminFilters>
 
-          <input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search course, organisation, youth"
-            style={{
-              flex: '1 1 280px',
-              maxWidth: '420px',
-              padding: '10px 12px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-section-alt)',
-              color: 'var(--text-primary)'
-            }}
-          />
-
-          <button
-            type="button"
-            onClick={() => setSearchTerm(searchInput)}
-            style={{
-              background: 'var(--fb-blue)',
-              color: 'var(--text-on-primary)',
-              border: 'none',
-              borderRadius: '999px',
-              padding: '10px 14px',
-              fontSize: '0.84rem',
-              fontWeight: 800,
-              cursor: 'pointer'
-            }}
-          >
-            Search
-          </button>
-        </div>
-
-        {!q ? (
-          <div style={{
-            textAlign: 'center',
-            padding: '64px 24px',
-            color: 'var(--text-muted)'
-          }}>
-            <p>Search for a course to display results.</p>
-          </div>
-        ) : visibleCourses.length === 0 ? (
-          <div style={{
-            textAlign: 'center',
-            padding: '64px 24px',
-            color: 'var(--text-muted)'
-          }}>
-            <p>No courses found for that search.</p>
-          </div>
+        {pagedCourses.length === 0 ? (
+          <AdminEmptyState title="No courses found" description="Try changing the search or status filters." />
         ) : (
           <div>
-            {visibleCourses.map(course => (
+            {pagedCourses.map(course => (
               <div key={course._id} style={{
                 padding: '20px 0',
                 borderBottom: '1px solid var(--border-color)'
@@ -236,9 +203,7 @@ const Courses = () => {
                     </p>
                   </div>
 
-                  <span className={`fh-badge fh-badge-${course.status}`}>
-                    {course.status}
-                  </span>
+                  <AdminStatusBadge status={course.status}>{course.status}</AdminStatusBadge>
                 </div>
 
                 <div style={{
@@ -303,6 +268,7 @@ const Courses = () => {
                     Cancel Course
                   </Button>
                 )}
+                <AdminPagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
               </div>
             ))}
           </div>

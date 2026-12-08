@@ -182,15 +182,35 @@ const getCourseClassroom = async (req, res) => {
 const getCourse = async (req, res) => {
   try {
     const now = new Date();
-    const course = await Course.findOne({
+    const courseDocument = await Course.findOne({
       _id: req.params.id,
       status: 'published',
       applicationDeadline: { $gte: now }
-    }).populate('organisation', 'name type location phoneNumber email logo');
+    })
+      .select('title description category targetAudience ageMin ageMax gender location deliveryMode startDate endDate applicationDeadline totalSlots filledSlots applicationQuestions googleFormLink coverImage status curriculum')
+      .populate('organisation', 'name type location phoneNumber email logo');
 
-    if (!course) {
+    if (!courseDocument) {
       return error(res, 404, 'Course not found');
     }
+
+    const course = courseDocument.toObject();
+    course.curriculum = (Array.isArray(course.curriculum) ? course.curriculum : [])
+      .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+      .map((section) => ({
+        id: section.id,
+        order: section.order,
+        title: section.title,
+        description: section.description,
+        lessons: (Array.isArray(section.lessons) ? section.lessons : [])
+          .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+          .map((lesson) => ({
+            id: lesson.id,
+            order: lesson.order,
+            title: lesson.title,
+            description: lesson.description
+          }))
+      }));
 
     posthog.capture({
       distinctId: req.user.id.toString(),

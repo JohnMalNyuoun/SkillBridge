@@ -18,6 +18,7 @@ const CourseDetail = () => {
   const [applying, setApplying] = useState(false);
   const [answers, setAnswers] = useState([]);
   const [alreadyApplied, setAlreadyApplied] = useState(false);
+  const [applicationStatus, setApplicationStatus] = useState('');
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
@@ -50,6 +51,7 @@ const CourseDetail = () => {
           String(app.course?._id || app.course) === id
         ));
         setAlreadyApplied(Boolean(application));
+        setApplicationStatus(application?.status || '');
 
       } catch (err) {
         console.error(err);
@@ -68,12 +70,20 @@ const CourseDetail = () => {
 
   const handleApply = async () => {
     setError('');
+    const missingRequired = (course.applicationQuestions || []).some((question, index) => (
+      question.isRequired && !answers[index]?.answer?.trim()
+    ));
+    if (missingRequired) {
+      setError('Please answer all required application questions.');
+      return;
+    }
     setApplying(true);
 
     try {
-      await applyForCourse(id, { answers });
+      const response = await applyForCourse(id, { answers });
       setSuccess('Application submitted successfully!');
       setAlreadyApplied(true);
+      setApplicationStatus(response?.data?.status || 'submitted');
     } catch (err) {
       setError(err.response?.data?.message || 'Application failed');
     } finally {
@@ -247,6 +257,35 @@ const CourseDetail = () => {
             ))}
           </div>
 
+          {Array.isArray(course.curriculum) && course.curriculum.length > 0 && (
+            <section style={{ borderBottom: '1px solid var(--border-color)', padding: '16px 0' }} aria-label="Course curriculum preview">
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 800, marginBottom: '10px' }}>Curriculum preview</h2>
+              {course.curriculum.map((section, sectionIndex) => (
+                <div key={section.id || sectionIndex} style={{ marginBottom: '10px' }}>
+                  <h3 style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                    {sectionIndex + 1}. {section.title}
+                  </h3>
+                  {section.description && (
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginTop: '3px' }}>{section.description}</p>
+                  )}
+                  {(section.lessons || []).length > 0 && (
+                    <ul style={{ marginTop: '6px', paddingLeft: '18px', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                      {section.lessons.map((lesson, lessonIndex) => (
+                        <li key={lesson.id || lessonIndex}>
+                          <strong>{lesson.title}</strong>
+                          {lesson.description && ` — ${lesson.description}`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>
+                Videos and restricted learning resources become available after admission.
+              </p>
+            </section>
+          )}
+
           {/* Google Form link */}
           {course.googleFormLink && (
             <div style={{
@@ -323,7 +362,8 @@ const CourseDetail = () => {
               color: 'var(--fb-blue)',
               marginBottom: '16px'
             }}>
-              You have already applied for this course.
+              Application status: <strong>{applicationStatus ? applicationStatus.replace(/_/g, ' ') : 'Submitted'}</strong>.
+              {applicationStatus === 'accepted' ? ' You can now access this course in My Courses.' : ' Applying does not guarantee acceptance.'}
             </div>
           )}
 
@@ -337,7 +377,7 @@ const CourseDetail = () => {
               color: 'var(--fb-blue)',
               marginBottom: '16px'
             }}>
-              {success}
+              {success} You can track its status in My Applications. Applying does not guarantee acceptance.
             </div>
           )}
 

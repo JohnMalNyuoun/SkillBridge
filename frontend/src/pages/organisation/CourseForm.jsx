@@ -3,7 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
-import { createCourse, getOrgCourse, updateCourse } from '../../services/courseService';
+import {
+  createCourse,
+  getOrgCourse,
+  getCoursePublicationReadiness,
+  updateCourse
+} from '../../services/courseService';
 import useAuth from '../../hooks/useAuth';
 import { clearFormDraft, loadFormDraft, saveFormDraft } from '../../utils/formDraftStorage';
 import {
@@ -44,6 +49,9 @@ const CourseForm = () => {
   const [loadedDraftKey, setLoadedDraftKey] = useState('');
   const [draftStatus, setDraftStatus] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
+  const [activeStep, setActiveStep] = useState(1);
+  const [readiness, setReadiness] = useState(null);
+  const [readinessLoading, setReadinessLoading] = useState(false);
 
   useEffect(() => {
     if (!ownerId) return undefined;
@@ -242,6 +250,45 @@ const CourseForm = () => {
     }
   };
 
+  const handleReview = async () => {
+    setActiveStep(5);
+    if (!isEditMode) {
+      setReadiness({
+        ready: false,
+        issues: [{ section: 'Draft', message: 'Save the course before running publication readiness and preview.' }],
+        curriculumSummary: { sections: 0, lessons: 0, resources: 0 }
+      });
+      return;
+    }
+    setReadinessLoading(true);
+    try {
+      const response = await getCoursePublicationReadiness(courseId);
+      setReadiness(response.data);
+    } catch (err) {
+      setReadiness({
+        ready: false,
+        issues: [{ section: 'Readiness', message: err.response?.data?.message || 'Could not check publication readiness.' }],
+        curriculumSummary: { sections: 0, lessons: 0, resources: 0 }
+      });
+    } finally {
+      setReadinessLoading(false);
+    }
+  };
+
+  const goToStep = (step) => {
+    setActiveStep(step);
+    const targetIds = {
+      1: 'course-identity',
+      2: 'course-delivery',
+      3: 'course-schedule',
+      4: 'course-applications',
+      5: 'course-review'
+    };
+    window.requestAnimationFrame(() => {
+      document.getElementById(targetIds[step])?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
   const selectStyle = {
     width: '100%',
     padding: '12px 14px',
@@ -305,7 +352,7 @@ const CourseForm = () => {
         </p>
 
         {error && (
-          <div style={{
+          <div id="course-identity" style={{
             background: 'var(--danger-bg)',
             border: '1px solid var(--danger-primary)',
             borderRadius: 'var(--radius)',
@@ -352,10 +399,47 @@ const CourseForm = () => {
           </p>
         )}
 
+        <nav
+          aria-label="Course creation steps"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+            gap: '6px',
+            marginBottom: '24px'
+          }}
+        >
+          {[
+            ['1', 'Identity'],
+            ['2', 'Delivery'],
+            ['3', 'Schedule'],
+            ['4', 'Applications'],
+            ['5', 'Review']
+          ].map(([step, label]) => (
+            <button
+              key={step}
+              type="button"
+              aria-current={activeStep === Number(step) ? 'step' : undefined}
+              onClick={() => goToStep(Number(step))}
+              style={{
+                minHeight: '44px',
+                border: '1px solid var(--border-color)',
+                borderBottom: activeStep === Number(step) ? '3px solid var(--fb-blue)' : '1px solid var(--border-color)',
+                borderRadius: '8px',
+                background: activeStep === Number(step) ? 'var(--fb-blue-subtle)' : 'var(--bg-card)',
+                color: activeStep === Number(step) ? 'var(--fb-blue)' : 'var(--text-secondary)',
+                fontSize: '0.75rem',
+                fontWeight: 800
+              }}
+            >
+              {step}. {label}
+            </button>
+          ))}
+        </nav>
+
         <form onSubmit={handleSubmit}>
 
           {/* Basic Info */}
-          <div style={{
+          <div id="course-delivery" style={{
             padding: '0',
             marginBottom: '20px'
           }}>
@@ -481,7 +565,7 @@ const CourseForm = () => {
           </div>
 
           {/* Targeting */}
-          <div style={{
+          <div id="course-schedule" style={{
             padding: '0',
             marginBottom: '20px'
           }}>
@@ -538,7 +622,7 @@ const CourseForm = () => {
           </div>
 
           {/* Logistics */}
-          <div style={{
+          <div id="course-applications" style={{
             padding: '0',
             marginBottom: '20px'
           }}>
@@ -871,6 +955,76 @@ const CourseForm = () => {
                   + Add Another Question
                 </button>
               </>
+            )}
+          </div>
+
+          <div id="course-review" style={{
+            border: '1px solid var(--border-color)',
+            borderRadius: '12px',
+            background: 'var(--bg-card)',
+            padding: '16px',
+            marginBottom: '16px'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div>
+                <h2 style={{ fontSize: '1rem', marginBottom: '4px' }}>Publication review</h2>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+                  Check course information, dates, application setup, and curriculum readiness.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleReview}
+                disabled={readinessLoading}
+                style={{
+                  minHeight: '40px',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '8px',
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-primary)',
+                  fontWeight: 800,
+                  padding: '8px 12px'
+                }}
+              >
+                {readinessLoading ? 'Checking…' : 'Check readiness'}
+              </button>
+            </div>
+            {readiness && (
+              <div style={{ marginTop: '12px' }}>
+                <p style={{ color: readiness.ready ? 'var(--success-text)' : 'var(--danger-text)', fontWeight: 800, fontSize: '0.84rem' }}>
+                  {readiness.ready ? 'Publication ready' : 'Publication not ready'}
+                </p>
+                {readiness.curriculumSummary && (
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginTop: '4px' }}>
+                    Curriculum: {readiness.curriculumSummary.sections} section(s), {readiness.curriculumSummary.lessons} lesson(s), {readiness.curriculumSummary.resources} resource(s)
+                  </p>
+                )}
+                {(readiness.issues || []).length > 0 && (
+                  <ul style={{ marginTop: '8px', paddingLeft: '18px', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                    {readiness.issues.map((issue, index) => (
+                      <li key={`${issue.section}-${index}`}><strong>{issue.section}:</strong> {issue.message}</li>
+                    ))}
+                  </ul>
+                )}
+                {isEditMode && (
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/org/courses/${courseId}`)}
+                      style={{ minHeight: '40px', border: '1px solid var(--border-color)', borderRadius: '8px', background: 'var(--bg-card)', color: 'var(--text-primary)', fontWeight: 800, padding: '8px 12px' }}
+                    >
+                      Preview course
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/org/courses/${courseId}`)}
+                      style={{ minHeight: '40px', border: '1px solid var(--border-color)', borderRadius: '8px', background: 'var(--bg-card)', color: 'var(--fb-blue)', fontWeight: 800, padding: '8px 12px' }}
+                    >
+                      Open curriculum
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

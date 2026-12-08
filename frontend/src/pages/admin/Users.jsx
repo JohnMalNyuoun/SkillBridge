@@ -5,17 +5,24 @@ import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
 import api from '../../services/api';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import { AdminFilters, AdminPagination, AdminEmptyState } from '../../components/admin/AdminComponents';
 
 const Users = () => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
   const [filterCommunity, setFilterCommunity] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [page, setPage] = useState(1);
 
   const fetchUsers = async () => {
     try {
       const params = {};
       if (filterCommunity) params.communityType = filterCommunity;
+      if (filterStatus) params.isActive = filterStatus;
       const res = await api.get('/admin/users', { params });
       setUsers(res.data.data);
     } catch (err) {
@@ -27,7 +34,7 @@ const Users = () => {
 
   useEffect(() => {
     fetchUsers();
-  }, [filterCommunity]);
+  }, [filterCommunity, filterStatus]);
 
   const handleDeactivate = async (id) => {
     if (!window.confirm('Deactivate this user?')) return;
@@ -56,6 +63,18 @@ const Users = () => {
 
   if (loading) return <Loader />;
 
+  const query = searchTerm.trim().toLowerCase();
+  const visibleUsers = users
+    .filter((user) => !query || `${user.fullName || ''} ${user.email || ''}`.toLowerCase().includes(query))
+    .sort((a, b) => {
+      if (sortBy === 'name') return (a.fullName || '').localeCompare(b.fullName || '');
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(visibleUsers.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pagedUsers = visibleUsers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   return (
     <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
       <Navbar />
@@ -78,41 +97,45 @@ const Users = () => {
 
       <div className="fh-container">
 
-        {/* Filter */}
-        <div style={{ marginBottom: '24px' }}>
-          <select
-            value={filterCommunity}
-            onChange={(e) => setFilterCommunity(e.target.value)}
-            style={{
-              padding: '10px 14px',
-              fontSize: '0.85rem',
-              color: 'var(--text-primary)',
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 'var(--radius)',
-              minWidth: '180px'
-            }}
-          >
-            <option value="">All Communities</option>
-            <option value="refugee">Refugee</option>
-            <option value="host_community">Host Community</option>
-          </select>
-        </div>
+        <AdminFilters>
+          <label>
+            Search learners
+            <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Name or email" />
+          </label>
+          <label>
+            Community
+            <select value={filterCommunity} onChange={(event) => { setFilterCommunity(event.target.value); setPage(1); }}>
+              <option value="">All communities</option>
+              <option value="refugee">Refugee</option>
+              <option value="host_community">Host community</option>
+            </select>
+          </label>
+          <label>
+            Account status
+            <select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value); setPage(1); }}>
+              <option value="">All statuses</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </select>
+          </label>
+          <button type="button" className="admin-primary-button" onClick={() => { setSearchTerm(searchInput); setPage(1); }}>Search</button>
+          <label>
+            Sort
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="newest">Newest first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </label>
+        </AdminFilters>
 
-        {users.length === 0 ? (
-          <div style={{
-            textAlign: 'center',
-            padding: '64px 24px',
-            color: 'var(--text-muted)'
-          }}>
-            <p>No users found</p>
-          </div>
+        {pagedUsers.length === 0 ? (
+          <AdminEmptyState title="No learners found" description="Try changing the search or account filters." />
         ) : (
           <div>
-            {users.map((user, i) => (
+            {pagedUsers.map((user, i) => (
               <div key={user._id} style={{
                 padding: '16px 20px',
-                borderBottom: i < users.length - 1
+                borderBottom: i < pagedUsers.length - 1
                   ? '1px solid var(--border-color)' : 'none',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -191,6 +214,7 @@ const Users = () => {
                       Reactivate
                     </Button>
                   )}
+                  <AdminPagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
                 </div>
               </div>
             ))}

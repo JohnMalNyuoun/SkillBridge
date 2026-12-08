@@ -9,8 +9,10 @@ import { addCourseComment, getAllCourses, toggleCourseReaction } from '../../ser
 import { getMyApplications } from '../../services/applicationService';
 import { COURSE_CATEGORIES, DELIVERY_MODES } from '../../utils/constants';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import useAuth from '../../hooks/useAuth';
 
 const Home = () => {
+  const { user } = useAuth();
   const [courses, setCourses] = useState([]);
   const [broadcasts, setBroadcasts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -179,10 +181,10 @@ const Home = () => {
             fontWeight: 900,
             marginBottom: '4px'
           }}>
-            Learner dashboard
+            Welcome back{user?.fullName ? `, ${user.fullName}` : ''}
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            Review your applications, continue accepted courses, and discover opportunities.
+            Continue learning, explore new opportunities, and make progress toward your goals.
           </p>
           <p style={{ color: 'var(--fb-blue-dark)', fontSize: '0.8rem', marginTop: '6px' }}>
             Active courses only: expired application deadlines are hidden.
@@ -201,6 +203,10 @@ const Home = () => {
           <Link className="dashboard-metric-card" to="/my-courses">
             <span className="dashboard-metric-card__label">Accepted courses</span>
             <span className="dashboard-metric-card__value">{error ? '—' : acceptedApplications.length}</span>
+          </Link>
+          <Link className="dashboard-metric-card" to="/learning/progress">
+            <span className="dashboard-metric-card__label">Learning progress</span>
+            <span className="dashboard-metric-card__value">View</span>
           </Link>
         </section>
 

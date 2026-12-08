@@ -73,6 +73,9 @@ app.use('/api/admin/broadcasts', require('./routes/admin/broadcasts'));
 app.use('/api/admin/analytics', require('./routes/admin/analytics'));
 app.use('/api/org/impact', require('./routes/organisation/impact'));
 app.use('/api/youth/outcomes', require('./routes/youth/outcomes'));
+app.use('/api/org/certificates', require('./routes/organisation/certificates'));
+app.use('/api/youth/certificates', require('./routes/youth/certificates'));
+app.use('/api/certificates', require('./routes/certificatesPublic'));
 
 // Shared routes
 app.use('/api/profiles', require('./routes/profiles'));

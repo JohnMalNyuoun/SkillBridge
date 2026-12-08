@@ -2,9 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
-import useAuth from '../../hooks/useAuth';
-import { getCourseClassroom } from '../../services/courseService';
-import { isLearningDemoMode, getDemoCompletedLessonIds, toggleDemoLessonCompletion } from '../../mocks/learningPreviewAdapter';
+import { getCourseClassroom, completeCourseLesson } from '../../services/courseService';
 import { resolveImageUrl } from '../../utils/imageUrl';
 import '../learning/learningWorkspace.css';
 
@@ -13,13 +11,12 @@ const ordered = (items) => [...(Array.isArray(items) ? items : [])]
 
 const CourseClassroom = () => {
   const { courseId } = useParams();
-  const { user } = useAuth();
   const [classroom, setClassroom] = useState(null);
   const [activeLessonId, setActiveLessonId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [demoCompletedIds, setDemoCompletedIds] = useState(new Set());
-  const [demoNotice, setDemoNotice] = useState('');
+  const [completionBusy, setCompletionBusy] = useState(false);
+  const [completionNotice, setCompletionNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -31,7 +28,6 @@ const CourseClassroom = () => {
         const firstLesson = ordered(data?.course?.curriculum)
           .flatMap((section) => ordered(section.lessons))[0];
         setActiveLessonId(firstLesson?.id || '');
-        setDemoCompletedIds(new Set(getDemoCompletedLessonIds(user?._id || user?.id, courseId)));
       })
       .catch((err) => {
         if (active) {
@@ -44,7 +40,7 @@ const CourseClassroom = () => {
     return () => {
       active = false;
     };
-  }, [courseId, user]);
+  }, [courseId]);
 
   const sections = useMemo(
     () => ordered(classroom?.course?.curriculum),
@@ -64,22 +60,38 @@ const CourseClassroom = () => {
     : 0;
   const currentIndex = lessons.findIndex((lesson) => lesson.id === activeLessonId);
   const activeLesson = currentIndex >= 0 ? lessons[currentIndex] : null;
-  const demoMode = isLearningDemoMode();
 
   const changeLesson = (lesson) => {
     setActiveLessonId(lesson.id);
-    setDemoNotice('');
+    setCompletionNotice('');
   };
 
-  const toggleDemoCompletion = () => {
+  const markLessonComplete = async () => {
     if (!activeLesson || !classroom?.course?._id) return;
-    const result = toggleDemoLessonCompletion(
-      user?._id || user?.id,
-      classroom.course._id,
-      activeLesson.id
-    );
-    setDemoCompletedIds(new Set(result.completedLessonIds));
-    setDemoNotice(result.message);
+    setCompletionBusy(true);
+    setCompletionNotice('');
+    try {
+      const response = await completeCourseLesson(classroom.course._id, activeLesson.id);
+      setClassroom((current) => {
+        const completed = current?.learningProgress?.completedLessons || [];
+        const alreadySaved = completed.some((item) => item.lessonId === activeLesson.id);
+        return {
+          ...current,
+          learningProgress: {
+            ...(current?.learningProgress || {}),
+            completedLessons: alreadySaved
+              ? completed
+              : [...completed, { lessonId: activeLesson.id, completedAt: new Date().toISOString() }],
+            updatedAt: response.data?.updatedAt || new Date().toISOString()
+          }
+        };
+      });
+      setCompletionNotice(response.message || 'Lesson completion saved.');
+    } catch (err) {
+      setCompletionNotice(err?.response?.data?.message || 'Unable to save lesson completion.');
+    } finally {
+      setCompletionBusy(false);
+    }
   };
 
   if (loading) return <Loader />;
@@ -126,12 +138,6 @@ const CourseClassroom = () => {
             </p>
           </div>
         </header>
-
-        {demoMode && (
-          <aside className="learning-preview-notice" role="note">
-            Demo controls are enabled in development only. Demo lesson changes are local to this running app and are not saved to the learner account.
-          </aside>
-        )}
 
         <div className="classroom-layout">
           <aside className="classroom-outline" aria-label="Course curriculum">
@@ -222,18 +228,16 @@ const CourseClassroom = () => {
                   <div className="classroom-completion">
                     {savedCompletedIds.has(activeLesson.id) ? (
                       <span className="learning-saved-tag">Completion saved</span>
-                    ) : demoCompletedIds.has(activeLesson.id) ? (
-                      <span className="learning-preview-tag">Demo complete · not saved</span>
                     ) : null}
                     <button
                       className="learning-button"
-                      disabled={!demoMode}
-                      onClick={toggleDemoCompletion}
+                      disabled={completionBusy || savedCompletedIds.has(activeLesson.id)}
+                      onClick={markLessonComplete}
                       type="button"
                     >
-                      {demoMode
-                        ? (demoCompletedIds.has(activeLesson.id) ? 'Undo demo completion' : 'Mark complete (demo)')
-                        : 'Completion tracking unavailable'}
+                      {completionBusy
+                        ? 'Saving…'
+                        : (savedCompletedIds.has(activeLesson.id) ? 'Completed' : 'Mark complete')}
                     </button>
                   </div>
                   <button
@@ -245,7 +249,7 @@ const CourseClassroom = () => {
                     Next lesson
                   </button>
                 </div>
-                {demoNotice && <p className="learning-preview-notice" role="status">{demoNotice}</p>}
+                {completionNotice && <p className="learning-preview-notice" role="status">{completionNotice}</p>}
               </>
             ) : (
               <div className="learning-empty">

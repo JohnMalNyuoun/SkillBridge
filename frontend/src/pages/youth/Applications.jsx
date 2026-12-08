@@ -5,6 +5,7 @@ import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
 import { getMyApplications, withdrawApplication } from '../../services/applicationService';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import '../../components/learner/learnerWorkspace.css';
 
 const statusConfig = {
   submitted: {
@@ -53,6 +54,9 @@ const Applications = () => {
   const [loading, setLoading] = useState(true);
   const [withdrawing, setWithdrawing] = useState(null);
   const [expandedApp, setExpandedApp] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
 
   const fetchApplications = async () => {
     try {
@@ -66,7 +70,7 @@ const Applications = () => {
   };
 
   useEffect(() => {
-    fetchApplications();
+    void Promise.resolve().then(fetchApplications);
   }, []);
 
   const handleWithdraw = async (id) => {
@@ -88,6 +92,20 @@ const Applications = () => {
   };
 
   if (loading) return <Loader />;
+
+  const query = searchTerm.trim().toLowerCase();
+  const filteredApplications = applications.filter((application) => (
+    (!statusFilter || application.status === statusFilter)
+    && (!query || [
+      application.course?.title,
+      application.organisation?.name,
+      application.status?.replace(/_/g, ' ')
+    ].some((value) => value?.toLowerCase().includes(query)))
+  ));
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(filteredApplications.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pagedApplications = filteredApplications.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
@@ -127,7 +145,30 @@ const Applications = () => {
           </p>
         </div>
 
-        {applications.length === 0 ? (
+        <div className="learner-controls" aria-label="Application filters">
+          <label>
+            Search applications
+            <input value={searchTerm} onChange={(event) => { setSearchTerm(event.target.value); setPage(1); }} placeholder="Course or organisation" />
+          </label>
+          <label>
+            Status
+            <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
+              <option value="">All statuses</option>
+              <option value="submitted">Submitted</option>
+              <option value="under_review">Under review</option>
+              <option value="shortlisted">Shortlisted</option>
+              <option value="accepted">Accepted</option>
+              <option value="rejected">Rejected</option>
+              <option value="withdrawn">Withdrawn</option>
+            </select>
+          </label>
+          <span />
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem', alignSelf: 'center', textAlign: 'right' }}>
+            {filteredApplications.length} application{filteredApplications.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+
+        {pagedApplications.length === 0 ? (
           <div className="fh-empty">
             <p style={{ fontSize: '1rem', marginBottom: '6px', color: 'var(--text-secondary)', fontWeight: '600' }}>
               No applications yet
@@ -138,7 +179,7 @@ const Applications = () => {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {applications.map(app => {
+            {pagedApplications.map(app => {
               const config = statusConfig[app.status] || statusConfig.submitted;
               const isExpanded = expandedApp === app._id;
               const stageIndex = getStageIndex(app.status);
@@ -291,6 +332,13 @@ const Applications = () => {
                                 </div>
                               );
                             })}
+                            {pageCount > 1 && (
+                              <nav className="admin-pagination" aria-label="Application pagination">
+                                <button type="button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</button>
+                                <span>Page {currentPage} of {pageCount}</span>
+                                <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
+                              </nav>
+                            )}
                           </div>
                         </div>
                       )}

@@ -6,6 +6,7 @@ const {
   getOrgDiscoverCourses,
   getOrgCourse,
   updateCourse,
+  getPublicationReadiness,
   publishCourse,
   closeCourse,
   deleteCourse
@@ -42,6 +43,15 @@ const {
   uploadGroupChatAttachment
 } = require('../../middleware/upload');
 const { error } = require('../../utils/apiResponse');
+const {
+  listSessions,
+  createSession,
+  updateSession,
+  generateAttendanceCode,
+  getAttendance,
+  recordAttendanceManually,
+  getOrganisationProgress
+} = require('../../controllers/lifecycle');
 
 const handleCourseImageUpload = (req, res, next) => {
   uploadCourseImage.single('coverImage')(req, res, (err) => {
@@ -68,6 +78,13 @@ const handleGroupChatAttachmentUpload = (req, res, next) => {
 };
 
 router.post('/', protect, isOrganisation, handleCourseImageUpload, createCourse);
+router.get('/:courseId/sessions', protect, isOrgApplicantReviewer, listSessions);
+router.post('/:courseId/sessions', protect, isCurriculumManager, createSession);
+router.patch('/:courseId/sessions/:sessionId', protect, isCurriculumManager, updateSession);
+router.post('/:courseId/sessions/:sessionId/attendance-code', protect, isCurriculumManager, generateAttendanceCode);
+router.get('/:courseId/sessions/:sessionId/attendance', protect, isOrgApplicantReviewer, getAttendance);
+router.put('/:courseId/sessions/:sessionId/attendance/:youthId', protect, isCurriculumManager, recordAttendanceManually);
+router.get('/:courseId/progress', protect, isOrgApplicantReviewer, getOrganisationProgress);
 router.get('/:courseId/curriculum', protect, isCurriculumManager, getCurriculum);
 router.post('/:courseId/curriculum/sections', protect, isCurriculumManager, createSection);
 router.patch('/:courseId/curriculum/sections/order', protect, isCurriculumManager, reorderSections);
@@ -113,6 +130,7 @@ router.patch('/:courseId/group-chat/members', protect, updateGroupChatMembers);
 router.post('/:courseId/group-calls', protect, isOrgApplicantReviewer, startCourseCall);
 router.get('/', protect, isOrgApplicantReviewer, getOrgCourses);
 router.get('/discover', protect, isOrganisation, getOrgDiscoverCourses);
+router.get('/:id/publication-readiness', protect, isOrganisation, getPublicationReadiness);
 router.get('/:id', protect, isOrgApplicantReviewer, getOrgCourse);
 router.put('/:id', protect, isOrganisation, handleCourseImageUpload, updateCourse);
 router.put('/:id/publish', protect, isOrganisation, publishCourse);

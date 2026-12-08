@@ -725,7 +725,7 @@ img {
 
 .dashboard-metric-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   margin: 0 0 24px;
 }
@@ -1169,6 +1169,15 @@ img {
   .fh-sidebar-navigation {
     display: grid;
     gap: 5px;
+  }
+
+  .fh-sidebar-group {
+    display: grid;
+    gap: 4px;
+  }
+
+  .fh-sidebar-group + .fh-sidebar-group {
+    margin-top: 8px;
   }
 
   .fh-nav-link {

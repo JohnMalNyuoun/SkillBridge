@@ -142,14 +142,27 @@ const Navbar = () => {
 
   const youthLinks = [
     { label: t('nav.home'),         path: '/home',          icon: 'home' },
+    { label: 'Discover Courses', path: '/courses', icon: 'book' },
+    { label: 'My Applications', path: '/applications', icon: 'clipboard' },
     { label: 'My Courses', path: '/my-courses', icon: 'clipboard' },
+    { label: 'Learning Progress', path: '/learning/progress', icon: 'trending' },
+    { label: 'Schedule', path: '/learning/schedule', icon: 'clipboard' },
+    { label: 'Attendance', path: '/learning/attendance', icon: 'clipboard' },
+    { label: 'Certificates', path: '/learning/certificates', icon: 'book' },
     { label: 'Group Chats', path: '/group-chats', icon: 'chat' },
     { label: t('nav.notifications'), path: '/notifications', icon: 'bell' }
   ];
 
   const orgLinks = [
     { label: t('nav.dashboard'),    path: '/org/dashboard',    icon: 'grid' },
+    { label: 'Analytics', path: '/org/analytics', icon: 'trending' },
     { label: t('nav.courses'),      path: '/org/courses',      icon: 'book' },
+    { label: 'Applications', path: '/org/applications', icon: 'clipboard' },
+    { label: 'Learners', path: '/org/learners', icon: 'users' },
+    { label: 'Team', path: '/org/team', icon: 'users' },
+    { label: 'Impact', path: '/org/impact', icon: 'trending' },
+    { label: 'Attendance', path: '/org/attendance', icon: 'clipboard' },
+    { label: 'Certificates', path: '/org/certificates', icon: 'book' },
     { label: 'Group Chats', path: '/org/group-chats', icon: 'chat' },
     { label: t('nav.notifications'), path: '/org/notifications', icon: 'bell' },
     { label: t('profile.helpSupport'),       path: '/org/impact',       icon: 'trending' }
@@ -173,11 +186,20 @@ const Navbar = () => {
   ];
 
   const adminLinks = [
-    { label: t('nav.dashboard'), path: '/admin/dashboard',     icon: 'grid' },
-    { label: t('nav.profile'),      path: '/admin/organisations', icon: 'building' },
-    { label: t('nav.courses'),   path: '/admin/courses',       icon: 'book' },
-    { label: 'Updates',          path: '/admin/updates',       icon: 'bell' },
-    { label: t('nav.notifications'), path: '/admin/notifications', icon: 'bell' }
+    { label: 'Dashboard', path: '/admin/dashboard', icon: 'grid', group: 'Overview' },
+    { label: 'Analytics', path: '/admin/analytics', icon: 'trending', group: 'Overview' },
+    { label: 'Learners', path: '/admin/users', icon: 'users', group: 'People and access' },
+    { label: 'Organisations', path: '/admin/organisations', icon: 'building', group: 'Organisation management' },
+    { label: 'Verification', path: '/admin/verification', icon: 'clipboard', group: 'Organisation management' },
+    { label: 'Courses', path: '/admin/courses', icon: 'book', group: 'Learning management' },
+    { label: 'Applications', path: '/admin/applications', icon: 'clipboard', group: 'Learning management' },
+    { label: 'Learning activity', path: '/admin/learning', icon: 'trending', group: 'Learning management' },
+    { label: 'Attendance', path: '/admin/attendance', icon: 'clipboard', group: 'Learning management' },
+    { label: 'Certificates', path: '/admin/certificates', icon: 'book', group: 'Learning management' },
+    { label: 'Reports', path: '/admin/reports', icon: 'chat', group: 'Platform operations' },
+    { label: 'Notifications', path: '/admin/notifications', icon: 'bell', group: 'Platform operations' },
+    { label: 'Announcements', path: '/admin/updates', icon: 'bell', group: 'Platform operations' },
+    { label: 'Audit activity', path: '/admin/activity', icon: 'clipboard', group: 'Platform operations' }
   ];
 
   const links = user?.role === 'organisation'
@@ -191,6 +213,23 @@ const Navbar = () => {
     : user?.role === 'admin'
     ? adminLinks
     : youthLinks;
+  const compactLinks = user?.role === 'youth'
+    ? youthLinks.filter((link) => [
+        '/home',
+        '/courses',
+        '/applications',
+        '/my-courses',
+        '/notifications'
+      ].includes(link.path))
+    : ['organisation', 'org_admin', 'staff', 'trainee'].includes(user?.role)
+    ? orgLinks.filter((link) => [
+        '/org/dashboard',
+        '/org/courses',
+        '/org/applications',
+        '/org/group-chats',
+        '/org/notifications'
+      ].includes(link.path))
+    : links;
 
   const homePath =
     user?.role === 'organisation' || user?.role === 'org_admin' ? '/org/dashboard' :
@@ -313,7 +352,14 @@ const Navbar = () => {
 
         <span className="fh-sidebar-section-label">Workspace</span>
         <nav className="fh-sidebar-navigation" aria-label="Main navigation">
-          {links.map(link => renderLink(link))}
+          {user?.role === 'admin'
+            ? ['Overview', 'People and access', 'Organisation management', 'Learning management', 'Platform operations'].map(group => (
+                <div className="fh-sidebar-group" key={group}>
+                  <span className="fh-sidebar-section-label">{group}</span>
+                  {links.filter(link => link.group === group).map(link => renderLink(link))}
+                </div>
+              ))
+            : links.map(link => renderLink(link))}
         </nav>
 
         <div className="fh-sidebar-footer">
@@ -376,7 +422,7 @@ const Navbar = () => {
           </div>
         </div>
         <nav className="fh-tablet-navigation" aria-label="Main navigation">
-          {links.map(link => {
+          {compactLinks.map(link => {
             const active = isActive(link.path);
             return (
               <Link
@@ -395,7 +441,7 @@ const Navbar = () => {
 
       <div className="fh-nav-spacer" aria-hidden="true" />
       <nav className="fh-mobile-bottom-nav" aria-label="Main navigation">
-        {links.map(link => renderLink(link, true))}
+        {compactLinks.map(link => renderLink(link, true))}
       </nav>
     </div>
   );

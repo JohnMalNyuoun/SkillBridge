@@ -9,6 +9,7 @@ import {
   getOrgCourses,
   getOrgDiscoverCourses,
   publishCourse,
+  getCoursePublicationReadiness,
   closeCourse,
   deleteCourse
 } from '../../services/courseService';
@@ -89,6 +90,23 @@ const Courses = () => {
   const handlePublish = async (id) => {
     setActionLoading(id + '_publish');
     try {
+      const readinessResponse = await getCoursePublicationReadiness(id);
+      const readiness = readinessResponse.data;
+      if (!readiness.ready) {
+        const detail = (readiness.issues || [])
+          .map((issue) => `${issue.section}: ${issue.message}`)
+          .join('\n');
+        window.alert(`Course is not ready for publication.\n\n${detail}`);
+        return;
+      }
+      const course = courses.find((item) => item._id === id);
+      const confirmed = window.confirm(
+        `Publish "${course?.title || 'this course'}"?\n\n`
+        + `Delivery: ${course?.deliveryMode?.replace('_', ' ') || 'Not set'}\n`
+        + `Application deadline: ${course?.applicationDeadline ? new Date(course.applicationDeadline).toLocaleDateString() : 'Not set'}\n`
+        + `Curriculum: ${readiness.curriculumSummary.sections} section(s), ${readiness.curriculumSummary.lessons} lesson(s)`
+      );
+      if (!confirmed) return;
       await publishCourse(id);
       fetchCourses();
     } catch (err) {

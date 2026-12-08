@@ -56,15 +56,14 @@ const Dashboard = () => {
 
   const statCards = [
     { label: 'Registered youth', value: stats?.totalYouth ?? '—', link: '/admin/users' },
+    { label: 'Organisations', value: stats?.totalOrganisations ?? '—', link: '/admin/organisations' },
     { label: 'Published courses', value: stats?.publishedCourses ?? '—', link: '/admin/courses' },
-    {
-      label: 'Applications received',
-      value: stats?.totalApplications ?? '—',
-      sub: posthog?.configured
-        ? `View-to-application conversion: ${posthog.conversion?.ratePct ?? 0}% (30 days)`
-        : 'Conversion metrics unavailable',
-      link: '/admin/courses'
-    }
+    { label: 'Total courses', value: stats?.totalCourses ?? '—', link: '/admin/courses' },
+    { label: 'Applications received', value: stats?.totalApplications ?? '—', link: '/admin/applications' },
+    { label: 'Pending verifications', value: stats?.pendingOrganisations ?? '—', link: '/admin/verification' },
+    /*
+     * Keep a visible real-data fallback for the existing application metric.
+     */
   ];
 
   const quickActions = [

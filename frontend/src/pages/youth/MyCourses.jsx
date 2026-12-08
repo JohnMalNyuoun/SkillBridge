@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import { getMyApplications } from '../../services/applicationService';
+import { getCourseClassroom } from '../../services/courseService';
 import '../learning/learningWorkspace.css';
 
 const MyCourses = () => {
@@ -25,7 +26,30 @@ const MyCourses = () => {
             });
           }
         });
-        setCourses([...enrolledCourses.values()]);
+        const enrolled = [...enrolledCourses.values()];
+        const progressResults = await Promise.allSettled(
+          enrolled.map((course) => getCourseClassroom(course._id))
+        );
+        const progressByCourse = new Map();
+        progressResults.forEach((result, index) => {
+          if (result.status !== 'fulfilled') return;
+          const classroom = result.value?.data;
+          if (!classroom?.course) return;
+          const lessons = (classroom.course.curriculum || []).reduce(
+            (total, section) => total + (section.lessons?.length || 0),
+            0
+          );
+          const completed = classroom.learningProgress?.completedLessons?.length || 0;
+          progressByCourse.set(String(enrolled[index]._id), {
+            completed,
+            lessons,
+            percent: lessons ? Math.round((completed / lessons) * 100) : 0
+          });
+        });
+        setCourses(enrolled.map((course) => ({
+          ...course,
+          progress: progressByCourse.get(String(course._id)) || { completed: 0, lessons: 0, percent: 0 }
+        })));
       } catch (err) {
         setError(err.response?.data?.message || 'Unable to load your courses.');
       } finally {
@@ -70,6 +94,15 @@ const MyCourses = () => {
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: '4px' }}>
                   {course.organisation?.name || 'Course'}
                 </p>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginTop: '6px' }}>
+                  {course.progress.completed} of {course.progress.lessons} lessons completed
+                </p>
+                <progress
+                  max="100"
+                  value={course.progress.percent}
+                  aria-label={`${course.title} progress`}
+                  style={{ width: '220px', maxWidth: '100%', height: '8px', accentColor: 'var(--color-teal)', marginTop: '6px' }}
+                />
               </div>
               <Link className="learning-button" to={`/courses/${course._id}/classroom`}>
                 Continue learning

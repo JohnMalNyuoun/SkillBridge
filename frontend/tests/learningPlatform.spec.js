@@ -103,7 +103,7 @@ test('accepted learner classroom reads saved progress without sending a mutation
   await expect(page.getByRole('heading', { name: 'Welcome lesson' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Lesson notes' })).toBeVisible();
   await expect(page.getByText('Completion saved')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Completion tracking unavailable' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Completed' })).toBeDisabled();
   expect(classroomMethods).toEqual(['GET']);
 });
 

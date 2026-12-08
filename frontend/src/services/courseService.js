@@ -15,6 +15,21 @@ export const getCourseClassroom = async (courseId) => {
   return response.data;
 };
 
+export const completeCourseLesson = async (courseId, lessonId) => {
+  const response = await api.put(`/youth/courses/${courseId}/progress/lessons/${lessonId}`);
+  return response.data;
+};
+
+export const getLearnerCourseSessions = async (courseId) => {
+  const response = await api.get(`/youth/courses/${courseId}/sessions`);
+  return response.data;
+};
+
+export const checkInCourseSession = async (courseId, sessionId, code) => {
+  const response = await api.post(`/youth/courses/${courseId}/sessions/${sessionId}/check-in`, { code });
+  return response.data;
+};
+
 export const getCourseEngagement = async (id) => {
   const response = await api.get(`/youth/courses/${id}/engagement`);
   return response.data;
@@ -121,6 +136,11 @@ export const updateCourse = async (id, data) => {
 
 export const publishCourse = async (id) => {
   const response = await api.put(`/org/courses/${id}/publish`);
+  return response.data;
+};
+
+export const getCoursePublicationReadiness = async (id) => {
+  const response = await api.get(`/org/courses/${id}/publication-readiness`);
   return response.data;
 };
 

@@ -6,6 +6,8 @@ import { getAllCourses, addCourseComment, toggleCourseReaction } from '../../ser
 import { getMyApplications } from '../../services/applicationService';
 import useAuth from '../../hooks/useAuth';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import { COURSE_CATEGORIES, DELIVERY_MODES } from '../../utils/constants';
+import '../../components/learner/learnerWorkspace.css';
 
 const normalizeImageUrl = (url) => {
   return resolveImageUrl(url);
@@ -20,13 +22,17 @@ const Courses = () => {
   const [commentOpen, setCommentOpen] = useState({});
   const [reactingCourseId, setReactingCourseId] = useState('');
   const [commentingCourseId, setCommentingCourseId] = useState('');
-  const [filters, setFilters] = useState({ search: '' });
+  const [filters, setFilters] = useState({ search: '', category: '', deliveryMode: '' });
+  const [sortBy, setSortBy] = useState('newest');
+  const [page, setPage] = useState(1);
 
   const fetchCourses = useCallback(async () => {
     setLoading(true);
     try {
       const params = {};
       if (filters.search) params.search = filters.search;
+      if (filters.category) params.category = filters.category;
+      if (filters.deliveryMode) params.deliveryMode = filters.deliveryMode;
 
       const [coursesRes, appsRes] = await Promise.all([
         getAllCourses(params),
@@ -39,7 +45,7 @@ const Courses = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters.search]);
+  }, [filters.search, filters.category, filters.deliveryMode]);
 
   useEffect(() => {
     void Promise.resolve().then(fetchCourses);
@@ -53,7 +59,10 @@ const Courses = () => {
     return `${user.photo}${separator}v=${version}`;
   }, [user?.photo, user?.updatedAt]);
 
-  const handleFilter = (e) => setFilters(prev => ({ ...prev, [e.target.name]: e.target.value }));
+  const handleFilter = (e) => {
+    setPage(1);
+    setFilters(prev => ({ ...prev, [e.target.name]: e.target.value }));
+  };
 
   const updateEngagement = (courseId, updater) => {
     setCourses(prev => prev.map(c => {
@@ -90,6 +99,16 @@ const Courses = () => {
     } catch (err) { console.error(err); }
     finally { setCommentingCourseId(''); }
   };
+
+  const sortedCourses = [...courses].sort((left, right) => {
+    if (sortBy === 'title') return (left.title || '').localeCompare(right.title || '');
+    if (sortBy === 'deadline') return new Date(left.applicationDeadline || 0) - new Date(right.applicationDeadline || 0);
+    return new Date(right.createdAt || 0) - new Date(left.createdAt || 0);
+  });
+  const coursePageSize = 10;
+  const coursePageCount = Math.max(1, Math.ceil(sortedCourses.length / coursePageSize));
+  const currentCoursePage = Math.min(page, coursePageCount);
+  const pagedCourses = sortedCourses.slice((currentCoursePage - 1) * coursePageSize, currentCoursePage * coursePageSize);
 
   return (
     <div className="fh-page">
@@ -168,8 +187,45 @@ const Courses = () => {
           />
         </div>
 
+        <div className="learner-controls" aria-label="Course discovery filters">
+          <span />
+          <label>
+            Category
+            <select name="category" value={filters.category} onChange={handleFilter}>
+              <option value="">All categories</option>
+              {COURSE_CATEGORIES.map((item) => (
+                <option key={item.value} value={item.value}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Delivery mode
+            <select name="deliveryMode" value={filters.deliveryMode} onChange={handleFilter}>
+              <option value="">All modes</option>
+              {DELIVERY_MODES.map((item) => (
+                <option key={item.value} value={item.value}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Sort
+            <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}>
+              <option value="newest">Newest first</option>
+              <option value="deadline">Deadline soonest</option>
+              <option value="title">Title A–Z</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="learner-secondary-button"
+            onClick={() => setFilters({ search: '', category: '', deliveryMode: '' })}
+          >
+            Clear
+          </button>
+        </div>
+
         <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '16px', fontWeight: '600' }}>
-          {courses.length} course{courses.length !== 1 ? 's' : ''} found
+          {sortedCourses.length} course{sortedCourses.length !== 1 ? 's' : ''} found
         </p>
 
         {/* Feed */}
@@ -182,8 +238,8 @@ const Courses = () => {
           </div>
         ) : (
           <section>
-            {courses.map((course, index) => {
-              const isLast = index === courses.length - 1;
+            {pagedCourses.map((course, index) => {
+              const isLast = index === pagedCourses.length - 1;
               const eng = course.engagement || { reactionsCount: 0, commentsCount: 0, reactedByMe: false, recentComments: [] };
               const isDeadlinePassed = new Date() > new Date(course.applicationDeadline);
               const isFull = course.filledSlots >= course.totalSlots;
@@ -364,6 +420,13 @@ const Courses = () => {
                 </article>
               );
             })}
+            {coursePageCount > 1 && (
+              <nav className="org-pagination" aria-label="Course catalogue pagination" style={{ marginTop: '16px' }}>
+                <button type="button" disabled={currentCoursePage <= 1} onClick={() => setPage(currentCoursePage - 1)}>Previous</button>
+                <span>Page {currentCoursePage} of {coursePageCount}</span>
+                <button type="button" disabled={currentCoursePage >= coursePageCount} onClick={() => setPage(currentCoursePage + 1)}>Next</button>
+              </nav>
+            )}
           </section>
         )}
       </div>

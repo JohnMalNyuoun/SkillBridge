@@ -6,11 +6,13 @@ const success = (res, statusCode, message, data = null) => {
   });
 };
 
-const error = (res, statusCode, message) => {
-  return res.status(statusCode).json({
+const error = (res, statusCode, message, data = null) => {
+  const payload = {
     success: false,
     message
-  });
+  };
+  if (data !== null) payload.data = data;
+  return res.status(statusCode).json(payload);
 };
 
 module.exports = { success, error };

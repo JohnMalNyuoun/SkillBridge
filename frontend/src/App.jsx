@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import useAuth from './hooks/useAuth';
 
@@ -44,14 +45,17 @@ import InstructorClasses from './pages/instructor/Classes';
 import InstructorAssessments from './pages/instructor/Assessments';
 
 // Admin pages
-import AdminDashboard from './pages/admin/Dashboard';
-import AdminOrganisations from './pages/admin/Organisations';
-import AdminCourses from './pages/admin/Courses';
-import AdminUsers from './pages/admin/Users';
-import AdminSettings from './pages/admin/Settings';
-import AdminCourseDetail from './pages/admin/CourseDetail';
-import AdminNotifications from './pages/admin/Notifications';
-import AdminUpdates from './pages/admin/Updates';
+const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
+const AdminOrganisations = lazy(() => import('./pages/admin/Organisations'));
+const AdminCourses = lazy(() => import('./pages/admin/Courses'));
+const AdminUsers = lazy(() => import('./pages/admin/Users'));
+const AdminSettings = lazy(() => import('./pages/admin/Settings'));
+const AdminCourseDetail = lazy(() => import('./pages/admin/CourseDetail'));
+const AdminNotifications = lazy(() => import('./pages/admin/Notifications'));
+const AdminUpdates = lazy(() => import('./pages/admin/Updates'));
+const PlannedFeature = lazy(() => import('./pages/admin/PlannedFeature'));
+const LearnerProgress = lazy(() => import('./pages/learning/LearnerProgress'));
+const LearnerSchedule = lazy(() => import('./pages/learning/LearnerSchedule'));
 import OrgNotifications from './pages/organisation/Notifications';
 import Landing from './pages/Landing';
 import Updates from './pages/Updates';
@@ -69,6 +73,13 @@ import CourseCallInvitationToast from './components/common/CourseCallInvitationT
 import GroupChatMessageToast from './components/common/GroupChatMessageToast';
 import PwaServiceWorkerRegistration from './components/common/PwaServiceWorkerRegistration';
 import AndroidUpdateNotice from './components/common/AndroidUpdateNotice';
+import Learners from './pages/organisation/Learners';
+import Team from './pages/organisation/Team';
+import OrgPlannedFeature from './pages/organisation/OrgPlannedFeature';
+import Certificates from './pages/organisation/Certificates';
+import CertificateDesigner from './pages/organisation/CertificateDesigner';
+import PublicCertificateVerification from './pages/PublicCertificateVerification';
+import './components/admin/adminWorkspace.css';
 // Route guards 
 const AuthRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -122,6 +133,7 @@ function App () {
       <GroupChatMessageToast />
       <PwaServiceWorkerRegistration />
       <AndroidUpdateNotice />
+      <Suspense fallback={<Loader />}>
       <Routes key={routeRefreshKey}>
         {/* Public */}
 
@@ -129,6 +141,7 @@ function App () {
         <Route path="/updates" element={<Updates />} />
         <Route path="/catalogue" element={<PublicCourseCatalogue />} />
         <Route path="/catalogue/:id" element={<PublicCourseDetail />} />
+        <Route path="/verify-certificate/:code" element={<PublicCertificateVerification />} />
         <Route path="/about" element={<PublicInfoPage page="about" />} />
         <Route path="/contact" element={<PublicInfoPage page="contact" />} />
         <Route path="/help" element={<PublicInfoPage page="help" />} />
@@ -154,6 +167,8 @@ function App () {
         <Route path="/learning/attendance" element={<YouthRoute><LearnerAttendance /></YouthRoute>} />
         <Route path="/learning/assessments" element={<YouthRoute><LearnerAssessments /></YouthRoute>} />
         <Route path="/learning/certificates" element={<YouthRoute><LearnerCertificates /></YouthRoute>} />
+        <Route path="/learning/progress" element={<YouthRoute><LearnerProgress /></YouthRoute>} />
+        <Route path="/learning/schedule" element={<YouthRoute><LearnerSchedule /></YouthRoute>} />
         <Route path="/group-chats" element={<YouthRoute><GroupChats /></YouthRoute>} />
         <Route path="/courses/:id" element={<YouthRoute><CourseDetail /></YouthRoute>} />
         <Route path="/applications" element={<YouthRoute><YouthApplications /></YouthRoute>} />
@@ -184,6 +199,14 @@ function App () {
         <Route path="/org/applications" element={<OrgRoute><OrgApplications /></OrgRoute>} />
         <Route path="/org/profile" element={<OrgRoute><OrgProfile /></OrgRoute>} />
         <Route path="/org/settings" element={<OrgRoute><OrgSettings /></OrgRoute>} />
+        <Route path="/org/learners" element={<OrgRoute><Learners /></OrgRoute>} />
+        <Route path="/org/team" element={<OrgRoute><Team /></OrgRoute>} />
+        <Route path="/org/certificates" element={<OrgRoute><Certificates /></OrgRoute>} />
+        <Route path="/org/certificates/designer" element={<OrgRoute><CertificateDesigner /></OrgRoute>} />
+        <Route path="/org/certificates/designer/:id" element={<OrgRoute><CertificateDesigner /></OrgRoute>} />
+        <Route path="/org/attendance" element={<OrgRoute><OrgPlannedFeature title="Attendance" description="Physical and hybrid learning attendance" backendStatus="Planned" availableData="Course start and end dates are available on course pages." /></OrgRoute>} />
+        <Route path="/org/certificates" element={<OrgRoute><OrgPlannedFeature title="Certificates" description="Certificate issuance and verification oversight" backendStatus="Planned" availableData="Completion statuses are available on the Impact dashboard." /></OrgRoute>} />
+        <Route path="/org/help" element={<OrgRoute><OrgPlannedFeature title="Help and Support" description="Organisation workspace support" backendStatus="Existing public help page" availableData="Open the public Help page for platform guidance." /></OrgRoute>} />
         <Route path="/instructor/dashboard" element={<InstructorRoute><InstructorDashboard /></InstructorRoute>} />
         <Route path="/instructor/classes" element={<InstructorRoute><InstructorClasses /></InstructorRoute>} />
         <Route path="/instructor/assessments" element={<InstructorRoute><InstructorAssessments /></InstructorRoute>} />
@@ -197,6 +220,14 @@ function App () {
         <Route path="/admin/notifications" element={<AdminRoute><AdminNotifications /></AdminRoute>} />
         <Route path="/admin/updates" element={<AdminRoute><AdminUpdates /></AdminRoute>} />
         <Route path="/admin/settings" element={<AdminRoute><AdminSettings /></AdminRoute>} />
+        <Route path="/admin/analytics" element={<AdminRoute><PlannedFeature title="Platform Analytics" description="Detailed platform activity and trends" backendStatus="Partial APIs available" availableData="User activity and moderation analytics are available on the Dashboard." /></AdminRoute>} />
+        <Route path="/admin/verification" element={<AdminRoute><Navigate to="/admin/organisations" replace /></AdminRoute>} />
+        <Route path="/admin/applications" element={<AdminRoute><PlannedFeature title="Applications and Enrolments" description="Platform-wide application oversight" backendStatus="No dedicated admin directory" availableData="Application counts and course applicants are available on Courses." /></AdminRoute>} />
+        <Route path="/admin/learning" element={<AdminRoute><PlannedFeature title="Learning Activity" description="Participation and learning progress overview" backendStatus="No dedicated endpoint" availableData="Login and application activity is available on the Dashboard." /></AdminRoute>} />
+        <Route path="/admin/attendance" element={<AdminRoute><PlannedFeature title="Attendance" description="Physical and hybrid learning attendance" backendStatus="Planned" availableData="No backend attendance records are currently exposed." /></AdminRoute>} />
+        <Route path="/admin/certificates" element={<AdminRoute><PlannedFeature title="Certificates" description="Certificate issuance and verification oversight" backendStatus="Planned" availableData="No certificate records or issuing endpoints are currently exposed." /></AdminRoute>} />
+        <Route path="/admin/reports" element={<AdminRoute><PlannedFeature title="Reports and Moderation" description="Moderation queue and review activity" backendStatus="Partial APIs available" availableData="Organisation moderation metrics are available on the Dashboard." /></AdminRoute>} />
+        <Route path="/admin/activity" element={<AdminRoute><PlannedFeature title="Audit Activity" description="Administrative action history" backendStatus="No audit log endpoint" availableData="Recent organisation approval and suspension activity is shown on the Dashboard." /></AdminRoute>} />
         <Route path="/org/notifications" element={<OrgRoute><OrgNotifications /></OrgRoute>} />
 
         {/* Organisation impact */}
@@ -206,6 +237,7 @@ function App () {
         {/* Youth outcome form */}
         <Route path="/outcomes" element={<YouthRoute><OutcomeForm /></YouthRoute>} />
       </Routes>
+      </Suspense>
     </>
   );
 }

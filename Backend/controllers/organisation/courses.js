@@ -2,10 +2,106 @@ const Course = require('../../models/course');
 const Follow = require('../../models/Follow');
 const mongoose = require('mongoose');
 const User = require('../../models/Users');
+const Organisation = require('../../models/Organisation');
 const { deleteImage, uploadImage } = require('../../services/mongodbImageService');
 const { notify } = require('../../services/notificationService');
 const { success, error } = require('../../utils/apiResponse');
 const posthog = require('../../config/posthog');
+
+const buildPublicationReadiness = (course) => {
+  const now = new Date();
+  const startDate = course.startDate ? new Date(course.startDate) : null;
+  const endDate = course.endDate ? new Date(course.endDate) : null;
+  const deadline = course.applicationDeadline ? new Date(course.applicationDeadline) : null;
+  const sections = Array.isArray(course.curriculum) ? course.curriculum : [];
+  const lessons = sections.flatMap((section) => Array.isArray(section.lessons) ? section.lessons : []);
+  const deliveryMode = course.deliveryMode;
+
+  const courseComplete = Boolean(
+    course.title?.trim()
+    && course.description?.trim()
+    && course.category
+    && course.targetAudience
+    && course.location?.trim()
+  );
+  const deliveryComplete = Boolean(
+    ['online', 'in_person', 'hybrid'].includes(deliveryMode)
+    && course.location?.trim()
+  );
+  const scheduleComplete = Boolean(
+    startDate
+    && endDate
+    && deadline
+    && !Number.isNaN(startDate.getTime())
+    && !Number.isNaN(endDate.getTime())
+    && !Number.isNaN(deadline.getTime())
+    && deadline <= startDate
+    && startDate < endDate
+  );
+  const applicationComplete = Boolean(
+    Number.isFinite(Number(course.totalSlots))
+    && Number(course.totalSlots) > 0
+    && Array.isArray(course.applicationQuestions)
+    && course.applicationQuestions.some((question) => question?.question?.trim())
+  );
+
+  const hasSection = sections.length > 0;
+  const hasLesson = lessons.length > 0;
+  const meaningfulLessons = lessons.filter((lesson) => (
+    lesson?.title?.trim() && lesson?.description?.trim()
+  ));
+  let materialLessonsValid = true;
+  if (['online', 'hybrid'].includes(deliveryMode) && lessons.length > 0) {
+    materialLessonsValid = lessons.every((lesson) => (
+      Boolean(lesson?.videoUrl?.trim())
+      || (Array.isArray(lesson.resources) && lesson.resources.some((resource) => resource?.url?.trim()))
+    ));
+  }
+  const curriculumComplete = Boolean(
+    hasSection
+    && hasLesson
+    && meaningfulLessons.length === lessons.length
+    && materialLessonsValid
+  );
+
+  const issues = [];
+  if (!courseComplete) issues.push({ section: 'Course information', message: 'Add a title, description, category, audience, and location.' });
+  if (!deliveryComplete) issues.push({ section: 'Delivery', message: 'Choose online, in-person, or hybrid delivery and provide the relevant location.' });
+  if (!scheduleComplete) {
+    issues.push({
+      section: 'Schedule',
+      message: 'Use a future application deadline before the start date, and ensure the end date is after the start date.'
+    });
+  }
+  if (deadline && deadline < now) {
+    issues.push({ section: 'Schedule', message: 'The application deadline must not be in the past.' });
+  }
+  if (!applicationComplete) issues.push({ section: 'Applications', message: 'Set total slots and add at least one application question.' });
+  if (!hasSection) issues.push({ section: 'Curriculum', message: 'Add at least one curriculum section.' });
+  else if (!hasLesson) issues.push({ section: 'Curriculum', message: 'Add at least one lesson.' });
+  else if (meaningfulLessons.length !== lessons.length) issues.push({ section: 'Curriculum', message: 'Every lesson needs a meaningful title and description.' });
+  else if (!materialLessonsValid) issues.push({ section: 'Curriculum', message: 'Online and hybrid lessons need a video URL or learning resource.' });
+
+  return {
+    ready: issues.length === 0,
+    status: course.status,
+    sections: {
+      courseInformation: courseComplete,
+      delivery: deliveryComplete,
+      schedule: scheduleComplete && !(deadline && deadline < now),
+      applications: applicationComplete,
+      curriculum: curriculumComplete
+    },
+    curriculumSummary: {
+      sections: sections.length,
+      lessons: lessons.length,
+      resources: lessons.reduce((total, lesson) => (
+        total + (Array.isArray(lesson.resources) ? lesson.resources.length : 0)
+      ), 0)
+    },
+    issues
+  };
+};
 
 const parseQuestionsPayload = (questions) => {
   if (Array.isArray(questions)) return questions;
@@ -67,6 +163,23 @@ const createCourse = async (req, res) => {
 
     if (!Number.isFinite(parsedTotalSlots) || parsedTotalSlots <= 0) {
       return error(res, 400, 'Total slots must be a valid number greater than 0');
+    }
+
+    const parsedStartDate = new Date(startDate);
+    const parsedEndDate = new Date(endDate);
+    const parsedDeadline = new Date(applicationDeadline);
+    if (
+      Number.isNaN(parsedStartDate.getTime())
+      || Number.isNaN(parsedEndDate.getTime())
+      || Number.isNaN(parsedDeadline.getTime())
+    ) {
+      return error(res, 400, 'Start date, end date, and application deadline must be valid dates');
+    }
+    if (parsedDeadline >= parsedStartDate) {
+      return error(res, 400, 'Application deadline must be before the course start date');
+    }
+    if (parsedStartDate >= parsedEndDate) {
+      return error(res, 400, 'End date must be after the course start date');
     }
 
     if (parsedAgeMin !== undefined && !Number.isFinite(parsedAgeMin)) {
@@ -252,6 +365,25 @@ const updateCourse = async (req, res) => {
       return error(res, 400, 'Cannot edit a published course. Close it first.');
     }
 
+    const candidateStart = startDate !== undefined ? new Date(startDate) : course.startDate;
+    const candidateEnd = endDate !== undefined ? new Date(endDate) : course.endDate;
+    const candidateDeadline = applicationDeadline !== undefined
+      ? new Date(applicationDeadline)
+      : course.applicationDeadline;
+    if (
+      Number.isNaN(new Date(candidateStart).getTime())
+      || Number.isNaN(new Date(candidateEnd).getTime())
+      || Number.isNaN(new Date(candidateDeadline).getTime())
+    ) {
+      return error(res, 400, 'Start date, end date, and application deadline must be valid dates');
+    }
+    if (new Date(candidateDeadline) >= new Date(candidateStart)) {
+      return error(res, 400, 'Application deadline must be before the course start date');
+    }
+    if (new Date(candidateStart) >= new Date(candidateEnd)) {
+      return error(res, 400, 'End date must be after the course start date');
+    }
+
     const updateData = {};
 
     if (title !== undefined) updateData.title = title;
@@ -301,8 +433,34 @@ const updateCourse = async (req, res) => {
 // @desc    Publish course
 // @route   PUT /api/org/courses/:id/publish
 // @access  Organisation
+const getPublicationReadiness = async (req, res) => {
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return error(res, 400, 'Invalid course ID');
+    }
+
+    const course = await Course.findOne({
+      _id: req.params.id,
+      organisation: req.user.id
+    }).lean();
+
+    if (!course) {
+      return error(res, 404, 'Course not found');
+    }
+
+    return success(res, 200, 'Publication readiness checked', buildPublicationReadiness(course));
+  } catch (err) {
+    return error(res, 500, 'Unable to check course publication readiness');
+  }
+};
+
 const publishCourse = async (req, res) => {
   try {
+    const organisation = await Organisation.findById(req.user.id).select('isActive status');
+    if (!organisation || !organisation.isActive || organisation.status !== 'approved') {
+      return error(res, 403, 'Your organisation is not active and approved');
+    }
+
     const course = await Course.findOne({
       _id: req.params.id,
       organisation: req.user.id
@@ -315,15 +473,18 @@ const publishCourse = async (req, res) => {
     if (course.status === 'published') {
       return error(res, 400, 'Course is already published');
     }
+    if (!['draft', 'closed'].includes(course.status)) {
+      return error(res, 400, 'Only draft or closed courses can be published');
+    }
 
-    const hasValidQuestions = Array.isArray(course.applicationQuestions)
-      && course.applicationQuestions.length > 0
-      && course.applicationQuestions.some(
-        (q) => q && typeof q.question === 'string' && q.question.trim().length > 0
+    const readiness = buildPublicationReadiness(course);
+    if (!readiness.ready) {
+      return error(
+        res,
+        400,
+        'Course is not ready for publication',
+        readiness
       );
-
-    if (!hasValidQuestions) {
-      return error(res, 400, 'Please add at least one application question before publishing');
     }
 
     course.status = 'published';
@@ -434,11 +595,13 @@ const deleteCourse = async (req, res) => {
 };
 
 module.exports = {
+  buildPublicationReadiness,
   createCourse,
   getOrgCourses,
   getOrgDiscoverCourses,
   getOrgCourse,
   updateCourse,
+  getPublicationReadiness,
   publishCourse,
   closeCourse,
   deleteCourse
