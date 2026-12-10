@@ -15,4 +15,11 @@ const error = (res, statusCode, message, data = null) => {
   return res.status(statusCode).json(payload);
 };
 
-module.exports = { success, error };
+const safeServerError = (res, err, fallbackMessage) => {
+  if (err?.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+    return error(res, err.statusCode, err.message);
+  }
+  return error(res, 500, fallbackMessage);
+};
+
+module.exports = { success, error, safeServerError };

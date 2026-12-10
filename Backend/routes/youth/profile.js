@@ -16,11 +16,11 @@ const {
 } = require('../../controllers/youth/profile');
 const { protect } = require('../../middleware/auth');
 const { isYouth } = require('../../middleware/isYouth');
-const { uploadProfile } = require('../../middleware/upload');
+const { uploadProfile, validateUploadedImage } = require('../../middleware/upload');
 
 router.get('/', protect, isYouth, getProfile);
 router.put('/', protect, isYouth, updateProfile);
-router.put('/photo', protect, isYouth, uploadProfile.single('photo'), updatePhoto);
+router.put('/photo', protect, isYouth, uploadProfile.single('photo'), validateUploadedImage, updatePhoto);
 router.post('/password/request-code', protect, isYouth, requestPasswordChangeCode);
 router.put('/password', protect, isYouth, changePassword);
 router.put('/name', protect, isYouth, changeFullName);

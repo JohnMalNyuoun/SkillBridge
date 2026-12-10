@@ -5,6 +5,33 @@ const posthog = require('../../config/posthog');
 const CourseEngagement = require('../../models/CourseEngagement');
 const { success, error } = require('../../utils/apiResponse');
 
+const listedCourseVisibility = {
+  $or: [
+    { visibility: 'public' },
+    { visibility: { $exists: false } }
+  ]
+};
+const linkedCourseVisibility = {
+  $or: [
+    { visibility: { $in: ['public', 'unlisted'] } },
+    { visibility: { $exists: false } }
+  ]
+};
+
+const learnerSafeContentBlocks = (blocks) => (Array.isArray(blocks) ? blocks : []).map((block) => {
+  if (block.type !== 'assessment') return block;
+  return {
+    ...block,
+    content: {
+      ...block.content,
+      questions: (block.content.questions || []).map((question) => {
+        const { correctAnswer, ...safeQuestion } = question;
+        return safeQuestion;
+      })
+    }
+  };
+});
+
 const ensureEngagement = async (courseId) => {
   let engagement = await CourseEngagement.findOne({ course: courseId });
 
@@ -29,17 +56,18 @@ const getAllCourses = async (req, res) => {
 
     const filter = {
       status: 'published',
-      applicationDeadline: { $gte: now }
+      applicationDeadline: { $gte: now },
+      $and: [listedCourseVisibility]
     };
 
     if (category) filter.category = category;
     if (deliveryMode) filter.deliveryMode = deliveryMode;
     if (targetAudience) filter.targetAudience = { $in: [targetAudience, 'both'] };
     if (search) {
-      filter.$or = [
+      filter.$and.push({ $or: [
         { title: { $regex: search, $options: 'i' } },
         { description: { $regex: search, $options: 'i' } }
-      ];
+      ] });
     }
 
     const courses = await Course.find(filter)
@@ -108,7 +136,7 @@ const getCourseClassroom = async (req, res) => {
       course: courseId,
       status: 'accepted'
     })
-      .select('course learningProgress')
+      .select('course learningProgress assessmentSubmissions')
       .lean();
 
     if (!application) {
@@ -131,19 +159,23 @@ const getCourseClassroom = async (req, res) => {
         title: section.title,
         description: section.description,
         lessons: Array.isArray(section.lessons)
-          ? section.lessons.map((lesson) => ({
-            id: lesson.id,
-            order: lesson.order,
-            title: lesson.title,
-            description: lesson.description,
-            videoUrl: lesson.videoUrl || null,
-            resources: Array.isArray(lesson.resources)
-              ? lesson.resources.map((resource) => ({
-                title: resource.title,
-                url: resource.url
-              }))
-              : []
-          }))
+          ? section.lessons.map((lesson) => {
+            const contentBlocks = learnerSafeContentBlocks(lesson.contentBlocks);
+            return {
+              id: lesson.id,
+              order: lesson.order,
+              title: lesson.title,
+              description: lesson.description,
+              videoUrl: lesson.videoUrl || null,
+              resources: Array.isArray(lesson.resources)
+                ? lesson.resources.map((resource) => ({
+                  title: resource.title,
+                  url: resource.url
+                }))
+                : [],
+              ...(contentBlocks.length > 0 ? { contentBlocks } : {})
+            };
+          })
           : []
       }))
       : [];
@@ -168,6 +200,26 @@ const getCourseClassroom = async (req, res) => {
             completedAt: lesson.completedAt
           }))
           : [],
+        ...(learningProgress.currentLessonId
+          ? { currentLessonId: learningProgress.currentLessonId }
+          : {}),
+        ...(learningProgress.lastAccessedAt
+          ? { lastAccessedAt: learningProgress.lastAccessedAt }
+          : {}),
+        ...(Array.isArray(application.assessmentSubmissions) && application.assessmentSubmissions.length > 0
+          ? {
+            assessmentSubmissions: application.assessmentSubmissions.map((submission) => ({
+              id: submission.id,
+              lessonId: submission.lessonId,
+              blockId: submission.blockId,
+              status: submission.status,
+              score: submission.score ?? null,
+              feedback: submission.feedback || '',
+              submittedAt: submission.submittedAt,
+              gradedAt: submission.gradedAt || null
+            }))
+          }
+          : {}),
         updatedAt: learningProgress.updatedAt || null
       }
     });
@@ -185,9 +237,10 @@ const getCourse = async (req, res) => {
     const courseDocument = await Course.findOne({
       _id: req.params.id,
       status: 'published',
-      applicationDeadline: { $gte: now }
+      applicationDeadline: { $gte: now },
+      $and: [linkedCourseVisibility]
     })
-      .select('title description category targetAudience ageMin ageMax gender location deliveryMode startDate endDate applicationDeadline totalSlots filledSlots applicationQuestions googleFormLink coverImage status curriculum')
+      .select('title subtitle description learningObjectives prerequisites estimatedDuration difficultyLevel language instructorInformation certificateAvailable category targetAudience ageMin ageMax gender location deliveryMode startDate endDate applicationDeadline totalSlots filledSlots applicationQuestions googleFormLink coverImage status curriculum')
       .populate('organisation', 'name type location phoneNumber email logo');
 
     if (!courseDocument) {
@@ -239,7 +292,8 @@ const getCourseEngagement = async (req, res) => {
     const course = await Course.findOne({
       _id: req.params.id,
       status: 'published',
-      applicationDeadline: { $gte: now }
+      applicationDeadline: { $gte: now },
+      $and: [linkedCourseVisibility]
     });
 
     if (!course) {
@@ -285,7 +339,8 @@ const toggleCourseReaction = async (req, res) => {
     const course = await Course.findOne({
       _id: req.params.id,
       status: 'published',
-      applicationDeadline: { $gte: now }
+      applicationDeadline: { $gte: now },
+      $and: [linkedCourseVisibility]
     });
 
     if (!course) {
@@ -328,7 +383,8 @@ const addCourseComment = async (req, res) => {
     const course = await Course.findOne({
       _id: req.params.id,
       status: 'published',
-      applicationDeadline: { $gte: now }
+      applicationDeadline: { $gte: now },
+      $and: [linkedCourseVisibility]
     });
 
     if (!course) {
@@ -373,5 +429,6 @@ module.exports = {
   getCourseClassroom,
   getCourseEngagement,
   toggleCourseReaction,
-  addCourseComment
+  addCourseComment,
+  learnerSafeContentBlocks
 };

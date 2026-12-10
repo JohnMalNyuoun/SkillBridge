@@ -350,7 +350,7 @@ export default function Inspire() {
         })}
 
         <div className="text-center p-lg">
-          <Link to="/explore" className="font-bold text-secondary hover:underline">← Back to Explore</Link>
+          <Link to="/explore" className="font-bold text-secondary hover:underline">Back to Explore</Link>
         </div>
       </div>
     </div>

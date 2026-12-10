@@ -1,7 +1,20 @@
 import api from './api';
 
-export const getOrgDashboard = async () => {
-  const response = await api.get('/org/dashboard');
+export const getOrgDashboard = async (params) => {
+  const response = await api.get('/org/dashboard', { params });
+  return response.data;
+};
+
+export const getOrgDashboardOverview = async (params) => {
+  const response = await api.get('/org/dashboard/overview', { params });
+  return response.data;
+};
+
+export const downloadOrgDashboardReport = async (params) => {
+  const response = await api.get('/org/dashboard/report', {
+    params,
+    responseType: 'blob'
+  });
   return response.data;
 };
 

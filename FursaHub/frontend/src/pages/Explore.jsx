@@ -216,7 +216,7 @@ export default function Explore() {
           <p className="text-body-sm text-on-surface-variant mb-md max-w-sm mx-auto">
             Have you completed a course? Share your impact story with the community.
           </p>
-          <Link to="/inspire" className="font-bold text-secondary hover:underline">Post an Update →</Link>
+          <Link to="/inspire" className="font-bold text-secondary hover:underline">Post an Update</Link>
         </article>
       </div>
     </div>
@@ -457,7 +457,6 @@ function ExploreRightRail({ items }) {
           className="mt-lg flex items-center text-on-surface-variant text-body-sm font-label-md hover:text-primary transition-colors"
         >
           View all recommendations
-          <span className="material-symbols-outlined !text-[18px] ml-xs">arrow_forward</span>
         </Link>
       </div>
 

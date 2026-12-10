@@ -33,6 +33,16 @@ const {
   downloadChatAttachment
 } = require('../../controllers/organisation/groupChat');
 const { startCourseCall } = require('../../controllers/courseCalls');
+const {
+  getAssessmentSubmissions,
+  gradeAssessmentSubmission
+} = require('../../controllers/organisation/assessments');
+const {
+  createCourseMediaUpload,
+  completeCourseMediaUpload,
+  deleteCourseMedia,
+  getManagerCourseMediaDownload
+} = require('../../controllers/courseMedia');
 const { protect } = require('../../middleware/auth');
 const { isOrganisation } = require('../../middleware/isOrganisation');
 const { isOrgAdmin } = require('../../middleware/isOrgAdmin');
@@ -40,7 +50,8 @@ const { isOrgApplicantReviewer } = require('../../middleware/isOrgApplicantRevie
 const { isCurriculumManager } = require('../../middleware/isCurriculumManager');
 const {
   uploadCourseImage,
-  uploadGroupChatAttachment
+  uploadGroupChatAttachment,
+  validateUploadedImage
 } = require('../../middleware/upload');
 const { error } = require('../../utils/apiResponse');
 const {
@@ -55,7 +66,7 @@ const {
 
 const handleCourseImageUpload = (req, res, next) => {
   uploadCourseImage.single('coverImage')(req, res, (err) => {
-    if (!err) return next();
+    if (!err) return validateUploadedImage(req, res, next);
 
     if (err.code === 'LIMIT_FILE_SIZE') {
       return error(res, 400, 'Cover image is too large. Maximum size is 5MB.');
@@ -86,6 +97,17 @@ router.get('/:courseId/sessions/:sessionId/attendance', protect, isOrgApplicantR
 router.put('/:courseId/sessions/:sessionId/attendance/:youthId', protect, isCurriculumManager, recordAttendanceManually);
 router.get('/:courseId/progress', protect, isOrgApplicantReviewer, getOrganisationProgress);
 router.get('/:courseId/curriculum', protect, isCurriculumManager, getCurriculum);
+router.get('/:courseId/assessments/submissions', protect, isCurriculumManager, getAssessmentSubmissions);
+router.patch(
+  '/:courseId/assessments/submissions/:submissionId/grade',
+  protect,
+  isCurriculumManager,
+  gradeAssessmentSubmission
+);
+router.post('/:courseId/media/uploads', protect, isCurriculumManager, createCourseMediaUpload);
+router.post('/:courseId/media/complete', protect, isCurriculumManager, completeCourseMediaUpload);
+router.get('/:courseId/media/download', protect, isCurriculumManager, getManagerCourseMediaDownload);
+router.delete('/:courseId/media', protect, isCurriculumManager, deleteCourseMedia);
 router.post('/:courseId/curriculum/sections', protect, isCurriculumManager, createSection);
 router.patch('/:courseId/curriculum/sections/order', protect, isCurriculumManager, reorderSections);
 router.patch('/:courseId/curriculum/sections/:sectionId', protect, isCurriculumManager, updateSection);

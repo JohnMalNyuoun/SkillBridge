@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import skillBridgeLogo from '../assets/skillbridge logo.jpg';
+import SocialMediaPlaceholders from './SocialMediaPlaceholders';
 import './PublicSiteLayout.css';
 
 const PublicSiteLayout = ({ children }) => (
@@ -11,7 +12,7 @@ const PublicSiteLayout = ({ children }) => (
           <span>SkillBridge</span>
         </Link>
         <div className="public-site__links">
-          <Link to="/catalogue">Course catalogue</Link>
+          <Link to="/learning-formats">Learning formats</Link>
           <Link to="/about">About</Link>
           <Link to="/help">Help</Link>
           <Link to="/updates">Updates</Link>
@@ -25,14 +26,17 @@ const PublicSiteLayout = ({ children }) => (
         <strong>SkillBridge</strong>
         <p>Connecting Kakuma youth with courses and opportunities.</p>
       </div>
-      <nav aria-label="Footer navigation">
-        <Link to="/about">About</Link>
-        <Link to="/contact">Contact</Link>
-        <Link to="/help">Help / FAQ</Link>
-        <Link to="/privacy">Privacy</Link>
-        <Link to="/terms">Terms</Link>
-        <Link to="/updates">Updates</Link>
-      </nav>
+      <div className="public-site__footer-links">
+        <nav aria-label="Footer navigation">
+          <Link to="/about">About</Link>
+          <Link to="/contact">Contact</Link>
+          <Link to="/help">Help / FAQ</Link>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/terms">Terms</Link>
+          <Link to="/updates">Updates</Link>
+        </nav>
+        <SocialMediaPlaceholders />
+      </div>
     </footer>
   </div>
 );

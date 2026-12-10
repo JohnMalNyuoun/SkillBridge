@@ -14,10 +14,14 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
+    "@aws-sdk/s3-presigned-post": "^3.1188.0",
+    "@aws-sdk/s3-request-presigner": "^3.1188.0",
     "bcryptjs": "^3.0.3",
     "compression": "^1.8.1",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.5",
     "firebase-admin": "^14.5.1",

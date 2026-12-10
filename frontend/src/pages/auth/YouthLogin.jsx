@@ -71,9 +71,8 @@ const YouthLogin = () => {
   };
 
   return (
-    <div style={{
+    <div className="fh-auth-page" style={{
       minHeight: '100vh',
-      background: 'linear-gradient(160deg, var(--bg-base) 0%, var(--fb-blue-subtle) 100%)',
       display: 'flex',
       alignItems: 'flex-start',
       justifyContent: 'center',

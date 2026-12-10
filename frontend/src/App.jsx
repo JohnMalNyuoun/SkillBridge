@@ -75,10 +75,10 @@ import PwaServiceWorkerRegistration from './components/common/PwaServiceWorkerRe
 import AndroidUpdateNotice from './components/common/AndroidUpdateNotice';
 import Learners from './pages/organisation/Learners';
 import Team from './pages/organisation/Team';
-import OrgPlannedFeature from './pages/organisation/OrgPlannedFeature';
 import Certificates from './pages/organisation/Certificates';
 import CertificateDesigner from './pages/organisation/CertificateDesigner';
 import PublicCertificateVerification from './pages/PublicCertificateVerification';
+import NotFound from './pages/NotFound';
 import './components/admin/adminWorkspace.css';
 // Route guards 
 const AuthRoute = ({ children }) => {
@@ -142,6 +142,7 @@ function App () {
         <Route path="/catalogue" element={<PublicCourseCatalogue />} />
         <Route path="/catalogue/:id" element={<PublicCourseDetail />} />
         <Route path="/verify-certificate/:code" element={<PublicCertificateVerification />} />
+        <Route path="/learning-formats" element={<PublicInfoPage page="learning-formats" />} />
         <Route path="/about" element={<PublicInfoPage page="about" />} />
         <Route path="/contact" element={<PublicInfoPage page="contact" />} />
         <Route path="/help" element={<PublicInfoPage page="help" />} />
@@ -204,9 +205,8 @@ function App () {
         <Route path="/org/certificates" element={<OrgRoute><Certificates /></OrgRoute>} />
         <Route path="/org/certificates/designer" element={<OrgRoute><CertificateDesigner /></OrgRoute>} />
         <Route path="/org/certificates/designer/:id" element={<OrgRoute><CertificateDesigner /></OrgRoute>} />
-        <Route path="/org/attendance" element={<OrgRoute><OrgPlannedFeature title="Attendance" description="Physical and hybrid learning attendance" backendStatus="Planned" availableData="Course start and end dates are available on course pages." /></OrgRoute>} />
-        <Route path="/org/certificates" element={<OrgRoute><OrgPlannedFeature title="Certificates" description="Certificate issuance and verification oversight" backendStatus="Planned" availableData="Completion statuses are available on the Impact dashboard." /></OrgRoute>} />
-        <Route path="/org/help" element={<OrgRoute><OrgPlannedFeature title="Help and Support" description="Organisation workspace support" backendStatus="Existing public help page" availableData="Open the public Help page for platform guidance." /></OrgRoute>} />
+        <Route path="/org/attendance" element={<OrgRoute><InstructorClasses /></OrgRoute>} />
+        <Route path="/org/help" element={<Navigate to="/help" replace />} />
         <Route path="/instructor/dashboard" element={<InstructorRoute><InstructorDashboard /></InstructorRoute>} />
         <Route path="/instructor/classes" element={<InstructorRoute><InstructorClasses /></InstructorRoute>} />
         <Route path="/instructor/assessments" element={<InstructorRoute><InstructorAssessments /></InstructorRoute>} />
@@ -236,6 +236,7 @@ function App () {
 
         {/* Youth outcome form */}
         <Route path="/outcomes" element={<YouthRoute><OutcomeForm /></YouthRoute>} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>
     </>

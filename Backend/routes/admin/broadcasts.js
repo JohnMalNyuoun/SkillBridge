@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
+const { validateUploadedImage } = require('../../middleware/upload');
 const { protect } = require('../../middleware/auth');
 const { isAdmin } = require('../../middleware/isAdmin');
 const {
@@ -22,7 +23,7 @@ const upload = multer({
 });
 
 router.get('/', protect, isAdmin, listBroadcasts);
-router.post('/', protect, isAdmin, upload.single('image'), createBroadcast);
+router.post('/', protect, isAdmin, upload.single('image'), validateUploadedImage, createBroadcast);
 router.delete('/:id', protect, isAdmin, deleteBroadcast);
 
 module.exports = router;

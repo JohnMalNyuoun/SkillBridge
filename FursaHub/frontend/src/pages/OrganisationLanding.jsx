@@ -190,7 +190,7 @@ export default function OrganisationLanding() {
             <a className="text-[14px] leading-[1.2] tracking-[0.01em] font-semibold text-[#3d4943] hover:text-[#00694c] transition-colors" href="#">Terms of Service</a>
             <a className="text-[14px] leading-[1.2] tracking-[0.01em] font-semibold text-[#3d4943] hover:text-[#00694c] transition-colors" href="#">Contact Support</a>
             <Link to="/" className="text-[14px] leading-[1.2] tracking-[0.01em] font-bold text-[#00694c] flex items-center gap-1 hover:underline">
-              For Youth <span className="material-symbols-outlined text-sm" data-icon="arrow_forward">arrow_forward</span>
+              For Youth
             </Link>
           </div>
         </div>

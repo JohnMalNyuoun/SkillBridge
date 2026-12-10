@@ -111,6 +111,65 @@ const authenticateAs = async (page, role) => {
 };
 
 test.describe("public app", () => {
+  test("public catalogue loads live API courses and course details", async ({ page }) => {
+    await page.route("**/api/public/courses**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/public/courses/live-course")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              _id: "live-course",
+              title: "Digital Skills",
+              description: "Build practical digital skills.",
+              category: "technology",
+              deliveryMode: "online",
+              location: "Online",
+              applicationDeadline: "2099-01-01T00:00:00.000Z",
+              totalSlots: 20,
+              filledSlots: 3,
+              organisation: { name: "Verified Test Organisation" },
+              applicationQuestions: [],
+              curriculum: [],
+            },
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            courses: [{
+              _id: "live-course",
+              title: "Digital Skills",
+              description: "Build practical digital skills.",
+              category: "technology",
+              deliveryMode: "online",
+              location: "Online",
+              applicationDeadline: "2099-01-01T00:00:00.000Z",
+              totalSlots: 20,
+              filledSlots: 3,
+              organisation: { name: "Verified Test Organisation" },
+            }],
+            pagination: { page: 1, limit: 12, total: 1, pageCount: 1 },
+          },
+        }),
+      });
+    });
+
+    await page.goto("/catalogue");
+    await expect(page.getByRole("heading", { name: "Digital Skills" })).toBeVisible();
+    await expect(page.getByText("Verified Test Organisation")).toBeVisible();
+    await expect(page.getByText(/sample|example/i)).toHaveCount(0);
+
+    await page.getByRole("link", { name: /view course/i }).click();
+    await expect(page).toHaveURL(/\/catalogue\/live-course$/);
+    await expect(page.getByRole("heading", { name: "Digital Skills" })).toBeVisible();
+  });
+
   test("landing page exposes the main entry points", async ({ page }) => {
     await page.goto("/");
     const expectedSiteOrigin = viteEnvironment.VITE_SITE_URL
@@ -122,7 +181,7 @@ test.describe("public app", () => {
     );
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
-      /Find courses, mentorship, and opportunities in Kakuma/,
+      /Discover learning opportunities and connect with organisations/,
     );
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       "content",
@@ -209,6 +268,13 @@ test.describe("public app", () => {
     await expect(
       page.getByRole("heading", { name: "Sign in to your account" }),
     ).toBeVisible();
+  });
+
+  test("unknown routes show a recovery page", async ({ page }) => {
+    await page.goto("/not-a-real-route");
+    await expect(page).toHaveURL(/\/not-a-real-route$/);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Return to SkillBridge" })).toHaveAttribute("href", "/");
   });
 
   test("updates page renders when the public feed is empty", async ({
@@ -419,83 +485,133 @@ test.describe("route guards", () => {
   });
 
   test.describe("youth feeds", () => {
-    test("home feed includes updates alongside flat course posts", async ({
+    test("student home shows personal learning progress instead of course listings", async ({
       page,
     }) => {
       await authenticateAs(page, "youth");
-      await page.route("**/api/youth/courses", async (route) => {
+      await page.route("**/api/youth/applications", async (route) => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
-            data: [
-              {
+            data: [{
+              _id: "application-1",
+              status: "accepted",
+              completionStatus: "enrolled",
+              createdAt: "2026-01-02T00:00:00.000Z",
+              course: {
                 _id: "home-course",
-                title: "Community Skills Course",
-                description: "A course shown in the youth home feed.",
-                createdAt: "2026-01-02T00:00:00.000Z",
-                applicationDeadline: "2099-01-01",
-                filledSlots: 0,
-                totalSlots: 10,
-                organisation: {
-                  _id: "home-org",
-                  name: "Community Organisation",
-                  logo: "/organisation-logo.jpg",
-                },
-                engagement: { reactionsCount: 0, commentsCount: 0, recentComments: [] },
+                title: "My Accepted Course",
+                category: "technology",
               },
-            ],
+              organisation: { name: "Learning Organisation" },
+              learningProgress: {
+                completedLessons: [{
+                  lessonId: "lesson-1",
+                  completedAt: "2026-10-01T10:00:00.000Z",
+                }],
+                currentLessonId: "lesson-2",
+                lastAccessedAt: "2026-10-02T10:00:00.000Z",
+              },
+            }],
           }),
         });
       });
-
-      await page.route("**/api/broadcasts**", async (route) => {
+      await page.route("**/api/youth/certificates", async (route) => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
-            data: [
-              {
-                _id: "home-update",
-                title: "New community update",
-                message: "A new update for youth.",
-                createdAt: "2026-01-03T00:00:00.000Z",
+            data: [{
+              _id: "certificate-1",
+              status: "issued",
+              issueDate: "2026-10-03T10:00:00.000Z",
+              snapshot: { courseTitle: "My Accepted Course" },
+            }],
+          }),
+        });
+      });
+      await page.route("**/api/youth/courses/home-course/classroom", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              course: {
+                _id: "home-course",
+                title: "My Accepted Course",
+                coverImage: "",
+                curriculum: [{
+                  id: "section-1",
+                  lessons: [
+                    { id: "lesson-1", title: "Course introduction", contentBlocks: [] },
+                    {
+                      id: "lesson-2",
+                      title: "Your next lesson",
+                      contentBlocks: [{
+                        id: "assessment-1",
+                        type: "assessment",
+                        content: { title: "First quiz", kind: "quiz" },
+                      }],
+                    },
+                  ],
+                }],
               },
-            ],
+              learningProgress: {
+                completedLessons: [{
+                  lessonId: "lesson-1",
+                  completedAt: "2026-10-01T10:00:00.000Z",
+                }],
+                currentLessonId: "lesson-2",
+                lastAccessedAt: "2026-10-02T10:00:00.000Z",
+                assessmentSubmissions: [],
+              },
+            },
+          }),
+        });
+      });
+      await page.route("**/api/youth/courses/home-course/sessions", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: [{
+              _id: "session-1",
+              title: "Upcoming workshop",
+              deliveryType: "physical",
+              startAt: "2099-05-01T10:00:00.000Z",
+              status: "scheduled",
+            }],
           }),
         });
       });
 
       await page.goto("/home");
 
-      await expect(page.getByRole("heading", { name: "Community Skills Course" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Latest Updates" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "New community update" })).toBeVisible();
-      await expect(
-        page.getByRole("link", { name: "View Community Organisation profile" }),
-      ).toHaveAttribute("href", "/profiles/organisation/home-org");
-      await expect(
-        page.getByRole("link", { name: "Community Organisation", exact: true }),
-      ).toHaveAttribute("href", "/profiles/organisation/home-org");
-      await expect(page.getByRole("link", { name: "View all" })).toHaveAttribute(
-        "href",
-        "/updates",
-      );
-      const coursePost = page.locator("article").filter({
-        has: page.getByRole("heading", { name: "Community Skills Course" }),
-      });
-      const updatePost = page.locator("article").filter({
-        has: page.getByRole("heading", { name: "New community update" }),
-      });
-      for (const post of [coursePost, updatePost]) {
-        await expect
-          .poll(() =>
-            post.evaluate((element) => getComputedStyle(element).backgroundColor),
-          )
-          .toBe("rgba(0, 0, 0, 0)");
-        await expect
-          .poll(() => post.evaluate((element) => getComputedStyle(element).borderRadius))
-          .toBe("0px");
+      await expect(page.getByRole("heading", { name: "Welcome back, Playwright User" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Overall learning progress" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Continue learning" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Upcoming activities" })).toBeVisible();
+      await expect(page.locator(".learning-progress-panel__percent")).toHaveText("50%");
+      await expect(page.locator(".learning-stat").filter({ hasText: "Enrolled courses" })).toContainText("1");
+      await expect(page.locator(".learning-stat").filter({ hasText: "In progress" })).toContainText("1");
+      await expect(page.locator(".learning-stat").filter({ hasText: "Certificates" })).toContainText("1");
+      await expect(page.getByRole("heading", { name: "My Accepted Course" })).toBeVisible();
+      await expect(page.getByText("Certificate earned")).toBeVisible();
+      await expect(page.getByText("Upcoming workshop")).toBeVisible();
+      await expect(page.getByText("First quiz")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Discover Courses" })).toHaveAttribute("href", "/courses");
+      await expect(page.getByRole("link", { name: "View all my courses" })).toHaveAttribute("href", "/my-courses");
+      await expect(page.getByRole("heading", { name: "Explore Courses" })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Latest Updates" })).toHaveCount(0);
+      for (const [width, statColumns] of [[1280, 4], [768, 4], [390, 2]]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => page.locator(".learning-dashboard__stats").evaluate((element) => (
+          getComputedStyle(element).gridTemplateColumns.split(" ").length
+        ))).toBe(statColumns);
+        await expect.poll(() => page.evaluate(() => (
+          document.documentElement.scrollWidth - document.documentElement.clientWidth
+        ))).toBeLessThan(2);
       }
       expect(page.pageErrors).toEqual([]);
     });
@@ -716,14 +832,10 @@ test.describe("route guards", () => {
       const coursePost = page.locator("article").filter({
         has: page.getByRole("heading", { name: "Dedicated Course Listing" }),
       });
-      await expect
-        .poll(() =>
-          coursePost.evaluate((element) => getComputedStyle(element).backgroundColor),
-        )
-        .toBe("rgba(0, 0, 0, 0)");
-      await expect
-        .poll(() => coursePost.evaluate((element) => getComputedStyle(element).borderRadius))
-        .toBe("0px");
+      await expect(coursePost).toHaveClass(/published-course-card/);
+      await expect(coursePost).toContainText("Not yet rated");
+      await expect(coursePost.getByRole("link", { name: /view course/i })).toBeVisible();
+      await expect(coursePost).toHaveCSS("border-radius", "12px");
       await expect(page.getByText("Update excluded from courses")).toHaveCount(0);
       expect(broadcastsRequested).toBe(false);
       expect(page.pageErrors).toEqual([]);

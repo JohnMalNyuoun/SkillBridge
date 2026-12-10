@@ -496,10 +496,7 @@
   place-items: center;
   border: 1px solid #173B67;
   background-color: #fff;
-  background-image:
-    linear-gradient(90deg, #173B67 25%, transparent 25%, transparent 50%, #173B67 50%, #173B67 75%, transparent 75%),
-    linear-gradient(#173B67 25%, transparent 25%, transparent 50%, #173B67 50%, #173B67 75%, transparent 75%);
-  background-size: 28% 28%;
+  background-color: #173B67;
 }
 
 .certificate-canvas__qr span {
@@ -708,6 +705,5 @@ body:has(.certificate-designer-page:fullscreen) {
   .certificate-editor-toolbar *,
   .certificate-canvas {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
   }
 }

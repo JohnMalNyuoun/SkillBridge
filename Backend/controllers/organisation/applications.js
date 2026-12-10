@@ -1,4 +1,5 @@
 const Application = require('../../models/Application');
+const Course = require('../../models/course');
 const { addEnrolledStudentToCourse } = require('../../services/courseGroupChatEnrollment');
 const { success, error } = require('../../utils/apiResponse');
 const { notify } = require('../../services/notificationService');
@@ -188,6 +189,9 @@ const rejectApplicant = async (req, res) => {
     if (!application) {
       return error(res, 404, 'Application not found');
     }
+    if (['withdrawn', 'rejected'].includes(application.status)) {
+      return error(res, 400, 'This application is already closed.');
+    }
 
     application.status = 'rejected';
     application.rejectionReason = rejectionReason;
@@ -195,6 +199,13 @@ const rejectApplicant = async (req, res) => {
     application.reviewedAt = new Date();
 
     await application.save();
+    await Course.findOneAndUpdate(
+      {
+        _id: application.course,
+        $expr: { $gt: [{ $ifNull: ['$filledSlots', 0] }, 0] }
+      },
+      { $inc: { filledSlots: -1 } }
+    );
 
     application.timeline.push({
       status: 'rejected',

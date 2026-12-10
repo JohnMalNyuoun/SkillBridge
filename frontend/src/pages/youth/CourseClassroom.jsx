@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
-import { getCourseClassroom, completeCourseLesson } from '../../services/courseService';
+import {
+  getCourseClassroom,
+  completeCourseLesson,
+  saveCurrentCourseLesson
+} from '../../services/courseService';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import LearningContentBlock from '../../components/LearningContentBlock';
 import '../learning/learningWorkspace.css';
 
 const ordered = (items) => [...(Array.isArray(items) ? items : [])]
@@ -17,6 +22,19 @@ const CourseClassroom = () => {
   const [error, setError] = useState('');
   const [completionBusy, setCompletionBusy] = useState(false);
   const [completionNotice, setCompletionNotice] = useState('');
+  const [positionNotice, setPositionNotice] = useState('');
+  const progressQueue = useRef(Promise.resolve());
+
+  const saveCurrentLesson = useCallback((lessonId) => {
+    if (!lessonId) return;
+    progressQueue.current = progressQueue.current
+      .catch(() => undefined)
+      .then(() => saveCurrentCourseLesson(courseId, lessonId))
+      .then(() => setPositionNotice(''))
+      .catch((err) => {
+        setPositionNotice(err?.response?.data?.message || 'Current lesson position could not be saved.');
+      });
+  }, [courseId]);
 
   useEffect(() => {
     let active = true;
@@ -25,9 +43,14 @@ const CourseClassroom = () => {
         if (!active) return;
         const data = response?.data;
         setClassroom(data || null);
-        const firstLesson = ordered(data?.course?.curriculum)
-          .flatMap((section) => ordered(section.lessons))[0];
-        setActiveLessonId(firstLesson?.id || '');
+        const allLessons = ordered(data?.course?.curriculum)
+          .flatMap((section) => ordered(section.lessons));
+        const savedLesson = allLessons.find(
+          (lesson) => lesson.id === data?.learningProgress?.currentLessonId
+        );
+        const selectedLesson = savedLesson || allLessons[0];
+        setActiveLessonId(selectedLesson?.id || '');
+        if (!savedLesson && selectedLesson) saveCurrentLesson(selectedLesson.id);
       })
       .catch((err) => {
         if (active) {
@@ -40,7 +63,7 @@ const CourseClassroom = () => {
     return () => {
       active = false;
     };
-  }, [courseId]);
+  }, [courseId, saveCurrentLesson]);
 
   const sections = useMemo(
     () => ordered(classroom?.course?.curriculum),
@@ -64,6 +87,7 @@ const CourseClassroom = () => {
   const changeLesson = (lesson) => {
     setActiveLessonId(lesson.id);
     setCompletionNotice('');
+    saveCurrentLesson(lesson.id);
   };
 
   const markLessonComplete = async () => {
@@ -82,6 +106,8 @@ const CourseClassroom = () => {
             completedLessons: alreadySaved
               ? completed
               : [...completed, { lessonId: activeLesson.id, completedAt: new Date().toISOString() }],
+            currentLessonId: activeLesson.id,
+            lastAccessedAt: new Date().toISOString(),
             updatedAt: response.data?.updatedAt || new Date().toISOString()
           }
         };
@@ -92,6 +118,19 @@ const CourseClassroom = () => {
     } finally {
       setCompletionBusy(false);
     }
+  };
+
+  const saveAssessmentSubmission = (submission) => {
+    setClassroom((current) => ({
+      ...current,
+      learningProgress: {
+        ...(current?.learningProgress || {}),
+        assessmentSubmissions: [
+          ...(current?.learningProgress?.assessmentSubmissions || []),
+          submission
+        ]
+      }
+    }));
   };
 
   if (loading) return <Loader />;
@@ -184,6 +223,7 @@ const CourseClassroom = () => {
                 <p className="learning-eyebrow">{activeLesson.sectionTitle}</p>
                 <h2>{activeLesson.title}</h2>
                 {activeLesson.description && <p>{activeLesson.description}</p>}
+                {(activeLesson.videoUrl || !activeLesson.contentBlocks?.some((block) => block.type === 'video')) && (
                 <div className="classroom-video">
                   {activeLesson.videoUrl && /\.(mp4|webm|ogg)(\?.*)?$/i.test(activeLesson.videoUrl) ? (
                     <video controls preload="metadata" src={activeLesson.videoUrl}>
@@ -200,6 +240,18 @@ const CourseClassroom = () => {
                     <div className="classroom-video__empty">No video is attached to this lesson.</div>
                   )}
                 </div>
+                )}
+
+                {ordered(activeLesson.contentBlocks).map((block) => (
+                  <LearningContentBlock
+                    block={block}
+                    courseId={course._id}
+                    key={block.id}
+                    lessonId={activeLesson.id}
+                    onSubmitted={saveAssessmentSubmission}
+                    submissions={classroom.learningProgress?.assessmentSubmissions}
+                  />
+                ))}
 
                 <section className="classroom-resources">
                   <h3>Learning resources</h3>
@@ -250,6 +302,7 @@ const CourseClassroom = () => {
                   </button>
                 </div>
                 {completionNotice && <p className="learning-preview-notice" role="status">{completionNotice}</p>}
+                {positionNotice && <p className="learning-preview-notice" role="alert">{positionNotice}</p>}
               </>
             ) : (
               <div className="learning-empty">

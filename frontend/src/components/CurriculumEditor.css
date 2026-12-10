@@ -207,6 +207,77 @@
   outline-offset: 1px;
 }
 
+.curriculum-rich-text {
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.curriculum-rich-text__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--border-color);
+  padding: 8px;
+}
+
+.curriculum-rich-text__tool {
+  min-height: 32px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.curriculum-rich-text__tool--active {
+  border-color: var(--fb-blue);
+  color: var(--fb-blue);
+}
+
+.curriculum-rich-text__content .tiptap {
+  min-height: 150px;
+  padding: 12px;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.curriculum-rich-text__content .tiptap > * + * {
+  margin-top: 0.7em;
+}
+
+.curriculum-rich-text__content .tiptap ul,
+.curriculum-rich-text__content .tiptap ol {
+  padding-left: 1.5rem;
+}
+
+.curriculum-rich-text__content .tiptap blockquote {
+  border-left: 3px solid var(--border-color);
+  padding-left: 12px;
+}
+
+.curriculum-rich-text__content .tiptap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.curriculum-rich-text__content .tiptap th,
+.curriculum-rich-text__content .tiptap td {
+  border: 1px solid var(--border-color);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.curriculum-rich-text__error {
+  padding: 0 10px;
+  color: var(--danger-text);
+  font-size: 0.82rem;
+}
+
 .curriculum-resources-editor {
   display: grid;
   gap: 12px;
@@ -214,6 +285,45 @@
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   padding: 12px;
+}
+
+.curriculum-content-block,
+.curriculum-assessment-question {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  background: var(--bg-card);
+}
+
+.curriculum-content-block legend {
+  padding: 0 5px;
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.curriculum-content-block select,
+.curriculum-assessment-question select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.curriculum-assessment-options {
+  display: grid;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
 }
 
 .curriculum-resource-row {

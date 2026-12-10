@@ -18,6 +18,33 @@ import {
 } from '../../utils/constants';
 import { resolveImageUrl } from '../../utils/imageUrl';
 
+const createEmptyCourseForm = () => ({
+  title: '',
+  subtitle: '',
+  description: '',
+  learningObjectives: '',
+  prerequisites: '',
+  durationValue: '',
+  durationUnit: 'hours',
+  difficultyLevel: '',
+  language: '',
+  instructorName: '',
+  instructorBio: '',
+  certificateAvailable: false,
+  visibility: 'public',
+  category: '',
+  targetAudience: '',
+  gender: 'both',
+  location: 'Kakuma',
+  deliveryMode: '',
+  startDate: '',
+  endDate: '',
+  applicationDeadline: '',
+  totalSlots: '',
+  googleFormLink: '',
+  coverImage: null
+});
+
 const CourseForm = () => {
   const navigate = useNavigate();
   const { id: courseId } = useParams();
@@ -25,21 +52,7 @@ const CourseForm = () => {
   const { user } = useAuth();
   const ownerId = user?._id || user?.id;
 
-  const [form, setForm] = useState({
-    title: '',
-    description: '',
-    category: '',
-    targetAudience: '',
-    gender: 'both',
-    location: 'Kakuma',
-    deliveryMode: '',
-    startDate: '',
-    endDate: '',
-    applicationDeadline: '',
-    totalSlots: '',
-    googleFormLink: '',
-    coverImage: null
-  });
+  const [form, setForm] = useState(createEmptyCourseForm);
 
   const [questions, setQuestions] = useState([]);
   const [error, setError] = useState('');
@@ -60,21 +73,7 @@ const CourseForm = () => {
 
     const initializeForm = async () => {
       try {
-        let initialForm = {
-          title: '',
-          description: '',
-          category: '',
-          targetAudience: '',
-          gender: 'both',
-          location: 'Kakuma',
-          deliveryMode: '',
-          startDate: '',
-          endDate: '',
-          applicationDeadline: '',
-          totalSlots: '',
-          googleFormLink: '',
-          coverImage: null
-        };
+        let initialForm = createEmptyCourseForm();
         let initialQuestions = [];
         let initialCoverPreview = '';
 
@@ -84,7 +83,18 @@ const CourseForm = () => {
           initialForm = {
             ...initialForm,
             title: data.title || '',
+            subtitle: data.subtitle || '',
             description: data.description || '',
+            learningObjectives: Array.isArray(data.learningObjectives) ? data.learningObjectives.join('\n') : '',
+            prerequisites: Array.isArray(data.prerequisites) ? data.prerequisites.join('\n') : '',
+            durationValue: data.estimatedDuration?.value ? String(data.estimatedDuration.value) : '',
+            durationUnit: data.estimatedDuration?.unit || 'hours',
+            difficultyLevel: data.difficultyLevel || '',
+            language: data.language || '',
+            instructorName: data.instructorInformation?.name || '',
+            instructorBio: data.instructorInformation?.bio || '',
+            certificateAvailable: Boolean(data.certificateAvailable),
+            visibility: data.visibility || 'public',
             category: data.category || '',
             targetAudience: data.targetAudience || '',
             gender: data.gender || 'both',
@@ -185,9 +195,24 @@ const CourseForm = () => {
   const buildPayload = () => {
     const payload = new FormData();
     const cleanedQuestions = questions.filter((q) => q.question?.trim());
+    const splitLines = (value) => value.split('\n').map((line) => line.trim()).filter(Boolean);
+    const durationValue = form.durationValue.trim();
+    const instructorInformation = {
+      name: form.instructorName.trim(),
+      bio: form.instructorBio.trim()
+    };
     const fields = {
       ...form,
-      totalSlots: String(parseInt(form.totalSlots, 10)),
+      totalSlots: form.totalSlots ? String(parseInt(form.totalSlots, 10)) : '',
+      learningObjectives: JSON.stringify(splitLines(form.learningObjectives)),
+      prerequisites: JSON.stringify(splitLines(form.prerequisites)),
+      estimatedDuration: durationValue
+        ? JSON.stringify({ value: Number(durationValue), unit: form.durationUnit })
+        : '',
+      instructorInformation: instructorInformation.name || instructorInformation.bio
+        ? JSON.stringify(instructorInformation)
+        : '',
+      certificateAvailable: String(form.certificateAvailable),
       googleFormLink: form.googleFormLink?.trim() || ''
     };
 
@@ -285,7 +310,7 @@ const CourseForm = () => {
       5: 'course-review'
     };
     window.requestAnimationFrame(() => {
-      document.getElementById(targetIds[step])?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById(targetIds[step])?.scrollIntoView({ block: 'start' });
     });
   };
 
@@ -330,7 +355,7 @@ const CourseForm = () => {
             padding: 0
           }}
         >
-          ← Back to courses
+          Back to courses
         </button>
 
         <h1 style={{
@@ -458,7 +483,14 @@ const CourseForm = () => {
               placeholder="e.g. Full Stack Web Development"
               value={form.title}
               onChange={handleChange}
-              required
+            />
+
+            <Input
+              label="Subtitle (Optional)"
+              name="subtitle"
+              placeholder="A short summary of the learning outcome"
+              value={form.subtitle}
+              onChange={handleChange}
             />
 
             <div style={{ marginBottom: '16px' }}>
@@ -475,7 +507,6 @@ const CourseForm = () => {
                 name="description"
                 value={form.description}
                 onChange={handleChange}
-                required
                 rows={4}
                 placeholder="Describe the course, what youth will learn, and any prerequisites"
                 style={{
@@ -505,13 +536,111 @@ const CourseForm = () => {
               name="category"
               value={form.category}
               onChange={handleChange}
-              required
               style={selectStyle}
             >
               <option value="">Select category</option>
               {COURSE_CATEGORIES.map(c => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
+            </select>
+
+            <label style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>
+              Learning objectives (one per line)
+            </label>
+            <textarea
+              name="learningObjectives"
+              onChange={handleChange}
+              rows={3}
+              value={form.learningObjectives}
+              style={{ ...selectStyle, resize: 'vertical' }}
+            />
+
+            <label style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>
+              Prerequisites (one per line)
+            </label>
+            <textarea
+              name="prerequisites"
+              onChange={handleChange}
+              rows={3}
+              value={form.prerequisites}
+              style={{ ...selectStyle, resize: 'vertical' }}
+            />
+
+            <label style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>
+              Estimated duration
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <input
+                min="1"
+                name="durationValue"
+                onChange={handleChange}
+                placeholder="Duration"
+                type="number"
+                value={form.durationValue}
+                style={selectStyle}
+              />
+              <select name="durationUnit" onChange={handleChange} value={form.durationUnit} style={selectStyle}>
+                <option value="minutes">Minutes</option>
+                <option value="hours">Hours</option>
+                <option value="days">Days</option>
+                <option value="weeks">Weeks</option>
+              </select>
+            </div>
+
+            <label style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>
+              Difficulty level
+            </label>
+            <select name="difficultyLevel" onChange={handleChange} value={form.difficultyLevel} style={selectStyle}>
+              <option value="">Choose level (optional)</option>
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+            </select>
+            <Input
+              label="Language"
+              name="language"
+              placeholder="e.g. English"
+              value={form.language}
+              onChange={handleChange}
+            />
+
+            <Input
+              label="Instructor name (Optional)"
+              name="instructorName"
+              value={form.instructorName}
+              onChange={handleChange}
+            />
+            <label style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>
+              Instructor bio (Optional)
+            </label>
+            <textarea
+              name="instructorBio"
+              onChange={handleChange}
+              rows={3}
+              value={form.instructorBio}
+              style={{ ...selectStyle, resize: 'vertical' }}
+            />
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+              <input
+                checked={form.certificateAvailable}
+                name="certificateAvailable"
+                onChange={(event) => setForm((current) => ({
+                  ...current,
+                  certificateAvailable: event.target.checked
+                }))}
+                type="checkbox"
+              />
+              Certificate available
+            </label>
+
+            <label style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>
+              Course visibility
+            </label>
+            <select name="visibility" onChange={handleChange} value={form.visibility} style={selectStyle}>
+              <option value="public">Public in course catalog</option>
+              <option value="unlisted">Unlisted (link only)</option>
+              <option value="private">Private</option>
             </select>
 
             <div style={{ marginTop: '4px' }}>
@@ -591,7 +720,6 @@ const CourseForm = () => {
               name="targetAudience"
               value={form.targetAudience}
               onChange={handleChange}
-              required
               style={selectStyle}
             >
               <option value="">Select audience</option>
@@ -641,7 +769,6 @@ const CourseForm = () => {
               placeholder="e.g. SIR Centre, Kakuma"
               value={form.location}
               onChange={handleChange}
-              required
             />
 
             <label style={{
@@ -657,7 +784,6 @@ const CourseForm = () => {
               name="deliveryMode"
               value={form.deliveryMode}
               onChange={handleChange}
-              required
               style={selectStyle}
             >
               <option value="">Select mode</option>
@@ -677,7 +803,6 @@ const CourseForm = () => {
                 name="startDate"
                 value={form.startDate}
                 onChange={handleChange}
-                required
               />
               <Input
                 label="End Date"
@@ -685,7 +810,6 @@ const CourseForm = () => {
                 name="endDate"
                 value={form.endDate}
                 onChange={handleChange}
-                required
               />
             </div>
 
@@ -695,7 +819,6 @@ const CourseForm = () => {
               name="applicationDeadline"
               value={form.applicationDeadline}
               onChange={handleChange}
-              required
             />
 
             <Input
@@ -705,7 +828,6 @@ const CourseForm = () => {
               placeholder="e.g. 20"
               value={form.totalSlots}
               onChange={handleChange}
-              required
             />
 
             <Input

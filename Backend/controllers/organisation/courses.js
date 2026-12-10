@@ -5,8 +5,62 @@ const User = require('../../models/Users');
 const Organisation = require('../../models/Organisation');
 const { deleteImage, uploadImage } = require('../../services/mongodbImageService');
 const { notify } = require('../../services/notificationService');
+const {
+  MediaStorageError,
+  validateCourseAssets
+} = require('../../services/courseMediaStorage');
 const { success, error } = require('../../utils/apiResponse');
 const posthog = require('../../config/posthog');
+const { validateOptionalHttpsUrl } = require('../../utils/safeUrl');
+
+const hasRichText = (node) => {
+  if (!node || typeof node !== 'object') return false;
+  return Boolean(
+    (typeof node.text === 'string' && node.text.trim())
+    || (Array.isArray(node.content) && node.content.some(hasRichText))
+  );
+};
+
+const hasUsefulBlockContent = (block) => {
+  const content = block?.content || {};
+  switch (block?.type) {
+    case 'text':
+      return hasRichText(content.document);
+    case 'video':
+    case 'document':
+    case 'image':
+    case 'downloadable_resource':
+      return Boolean(content.assetKey || content.url);
+    case 'external_resource':
+      return Boolean(content.url);
+    case 'assessment':
+      return Boolean(
+        content.instructions?.trim()
+        || content.questions?.some((question) => question.prompt?.trim())
+      );
+    default:
+      return false;
+  }
+};
+
+const lessonHasLearningContent = (lesson) => Boolean(
+  lesson.description?.trim()
+  || lesson.videoUrl?.trim()
+  || lesson.resources?.some((resource) => resource.url?.trim())
+  || lesson.contentBlocks?.some(hasUsefulBlockContent)
+);
+
+const getCourseMediaAssets = (course) => (course.curriculum || []).flatMap((section) => (
+  (section.lessons || []).flatMap((lesson) => (
+    (lesson.contentBlocks || [])
+      .filter((block) => block.content?.assetKey)
+      .map((block) => ({
+        assetKey: block.content.assetKey,
+        mimeType: block.content.mimeType,
+        sizeBytes: block.content.sizeBytes
+      }))
+  ))
+));
 
 const buildPublicationReadiness = (course) => {
   const now = new Date();
@@ -48,20 +102,12 @@ const buildPublicationReadiness = (course) => {
   const hasSection = sections.length > 0;
   const hasLesson = lessons.length > 0;
   const meaningfulLessons = lessons.filter((lesson) => (
-    lesson?.title?.trim() && lesson?.description?.trim()
+    lesson?.title?.trim() && lessonHasLearningContent(lesson)
   ));
-  let materialLessonsValid = true;
-  if (['online', 'hybrid'].includes(deliveryMode) && lessons.length > 0) {
-    materialLessonsValid = lessons.every((lesson) => (
-      Boolean(lesson?.videoUrl?.trim())
-      || (Array.isArray(lesson.resources) && lesson.resources.some((resource) => resource?.url?.trim()))
-    ));
-  }
   const curriculumComplete = Boolean(
     hasSection
     && hasLesson
     && meaningfulLessons.length === lessons.length
-    && materialLessonsValid
   );
 
   const issues = [];
@@ -79,8 +125,12 @@ const buildPublicationReadiness = (course) => {
   if (!applicationComplete) issues.push({ section: 'Applications', message: 'Set total slots and add at least one application question.' });
   if (!hasSection) issues.push({ section: 'Curriculum', message: 'Add at least one curriculum section.' });
   else if (!hasLesson) issues.push({ section: 'Curriculum', message: 'Add at least one lesson.' });
-  else if (meaningfulLessons.length !== lessons.length) issues.push({ section: 'Curriculum', message: 'Every lesson needs a meaningful title and description.' });
-  else if (!materialLessonsValid) issues.push({ section: 'Curriculum', message: 'Online and hybrid lessons need a video URL or learning resource.' });
+  else if (meaningfulLessons.length !== lessons.length) {
+    issues.push({
+      section: 'Curriculum',
+      message: 'Every lesson needs a title and at least one written or media content block.'
+    });
+  }
 
   return {
     ready: issues.length === 0,
@@ -116,6 +166,42 @@ const parseQuestionsPayload = (questions) => {
   }
 };
 
+const parseJsonField = (value, fallback) => {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch (err) {
+    return null;
+  }
+};
+
+const parseOptionalNumber = (value) => (
+  value === undefined || value === null || value === '' ? undefined : Number(value)
+);
+
+const validateDraftDates = ({ startDate, endDate, applicationDeadline }) => {
+  const parsed = {};
+  for (const [field, value] of Object.entries({ startDate, endDate, applicationDeadline })) {
+    if (value === undefined || value === null || value === '') continue;
+    parsed[field] = new Date(value);
+    if (Number.isNaN(parsed[field].getTime())) {
+      return `${field} must be a valid date.`;
+    }
+  }
+  if (parsed.startDate && parsed.endDate && parsed.startDate >= parsed.endDate) {
+    return 'End date must be after the course start date.';
+  }
+  if (
+    parsed.applicationDeadline
+    && parsed.startDate
+    && parsed.applicationDeadline >= parsed.startDate
+  ) {
+    return 'Application deadline must be before the course start date.';
+  }
+  return null;
+};
+
 // @desc    Post a new course
 // @route   POST /api/org/courses
 // @access  Organisation
@@ -124,6 +210,7 @@ const createCourse = async (req, res) => {
   try {
     const {
       title,
+      subtitle,
       description,
       category,
       targetAudience,
@@ -137,80 +224,85 @@ const createCourse = async (req, res) => {
       applicationDeadline,
       totalSlots,
       applicationQuestions,
-      googleFormLink
+      googleFormLink,
+      learningObjectives,
+      prerequisites,
+      estimatedDuration,
+      difficultyLevel,
+      language,
+      instructorInformation,
+      certificateAvailable,
+      visibility
     } = req.body;
-    const parsedQuestions = parseQuestionsPayload(applicationQuestions);
-    const parsedTotalSlots = Number(totalSlots);
-    const parsedAgeMin = ageMin === undefined || ageMin === '' ? undefined : Number(ageMin);
-    const parsedAgeMax = ageMax === undefined || ageMax === '' ? undefined : Number(ageMax);
+    const parsedQuestions = applicationQuestions === undefined
+      ? []
+      : parseQuestionsPayload(applicationQuestions);
+    const parsedTotalSlots = parseOptionalNumber(totalSlots);
+    const parsedAgeMin = parseOptionalNumber(ageMin);
+    const parsedAgeMax = parseOptionalNumber(ageMax);
+    const parsedObjectives = parseJsonField(learningObjectives, []);
+    const parsedPrerequisites = parseJsonField(prerequisites, []);
+    const parsedDuration = parseJsonField(estimatedDuration, undefined);
+    const parsedInstructorInformation = parseJsonField(instructorInformation, undefined);
+    const parsedCertificateAvailable = certificateAvailable === undefined
+      ? undefined
+      : certificateAvailable === true || certificateAvailable === 'true';
 
-    if (parsedQuestions === null) {
-      return error(res, 400, 'Invalid application questions payload');
+    if (
+      parsedQuestions === null
+      || !Array.isArray(parsedObjectives)
+      || !Array.isArray(parsedPrerequisites)
+      || parsedDuration === null
+      || parsedInstructorInformation === null
+    ) {
+      return error(res, 400, 'Course draft contains invalid structured fields.');
     }
-
-    // Check required fields
-    if (!title || !description || !category || !targetAudience || !location || !deliveryMode || !startDate || !endDate || !applicationDeadline || !totalSlots) {
-      return error(res, 400, 'Please provide all required fields');
-    }
-
-    // Require at least one non-empty eligibility question at creation time
-    const hasValidQuestions = parsedQuestions.length > 0
-      && parsedQuestions.some((q) => q && typeof q.question === 'string' && q.question.trim().length > 0);
-
-    if (!hasValidQuestions) {
-      return error(res, 400, 'Please add at least one application question before posting');
-    }
-
-    if (!Number.isFinite(parsedTotalSlots) || parsedTotalSlots <= 0) {
+    if (parsedTotalSlots !== undefined && (!Number.isFinite(parsedTotalSlots) || parsedTotalSlots <= 0)) {
       return error(res, 400, 'Total slots must be a valid number greater than 0');
     }
-
-    const parsedStartDate = new Date(startDate);
-    const parsedEndDate = new Date(endDate);
-    const parsedDeadline = new Date(applicationDeadline);
-    if (
-      Number.isNaN(parsedStartDate.getTime())
-      || Number.isNaN(parsedEndDate.getTime())
-      || Number.isNaN(parsedDeadline.getTime())
-    ) {
-      return error(res, 400, 'Start date, end date, and application deadline must be valid dates');
-    }
-    if (parsedDeadline >= parsedStartDate) {
-      return error(res, 400, 'Application deadline must be before the course start date');
-    }
-    if (parsedStartDate >= parsedEndDate) {
-      return error(res, 400, 'End date must be after the course start date');
-    }
-
     if (parsedAgeMin !== undefined && !Number.isFinite(parsedAgeMin)) {
       return error(res, 400, 'Minimum age must be a valid number');
     }
-
     if (parsedAgeMax !== undefined && !Number.isFinite(parsedAgeMax)) {
       return error(res, 400, 'Maximum age must be a valid number');
     }
+    const googleFormUrlError = validateOptionalHttpsUrl(googleFormLink, 'Google Form link');
+    if (googleFormUrlError) return error(res, 400, googleFormUrlError);
+    const dateError = validateDraftDates({ startDate, endDate, applicationDeadline });
+    if (dateError) return error(res, 400, dateError);
 
     coverImage = await uploadImage(req.file);
 
-    const course = await Course.create({
+    const courseData = {
       organisation: req.user.id,
-      title,
-      description,
-      category,
-      targetAudience,
+      status: 'draft',
+      title: title?.trim() || undefined,
+      subtitle: subtitle?.trim() || undefined,
+      description: description || undefined,
+      category: category || undefined,
+      targetAudience: targetAudience || undefined,
       ageMin: parsedAgeMin,
       ageMax: parsedAgeMax,
-      gender,
-      location,
-      deliveryMode,
-      startDate,
-      endDate,
-      applicationDeadline,
+      gender: gender || undefined,
+      location: location?.trim() || undefined,
+      deliveryMode: deliveryMode || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      applicationDeadline: applicationDeadline || undefined,
       totalSlots: parsedTotalSlots,
       applicationQuestions: parsedQuestions,
       googleFormLink: googleFormLink || null,
-      coverImage
-    });
+      learningObjectives: parsedObjectives,
+      prerequisites: parsedPrerequisites,
+      estimatedDuration: parsedDuration,
+      difficultyLevel: difficultyLevel || undefined,
+      language: language || undefined,
+      instructorInformation: parsedInstructorInformation,
+      certificateAvailable: parsedCertificateAvailable,
+      visibility: visibility || undefined,
+      coverImage: coverImage || undefined
+    };
+    const course = await Course.create(courseData);
 
     posthog.capture({
       distinctId: req.user.id,
@@ -231,7 +323,14 @@ const createCourse = async (req, res) => {
     await deleteImage(coverImage).catch((cleanupError) => {
       console.error('Failed to remove unreferenced MongoDB course image:', cleanupError.message);
     });
-    return error(res, err.statusCode || 500, err.message);
+    console.error('Course creation failed:', err);
+    if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+      return error(res, err.statusCode, err.message);
+    }
+    if (err instanceof mongoose.Error.ValidationError || err instanceof mongoose.Error.CastError) {
+      return error(res, 400, err.message);
+    }
+    return error(res, 500, 'Unable to create the course.');
   }
 };
 
@@ -258,7 +357,13 @@ const getOrgDiscoverCourses = async (req, res) => {
     const courses = await Course.find({
       organisation: { $ne: req.user.id },
       status: 'published',
-      applicationDeadline: { $gte: new Date() }
+      applicationDeadline: { $gte: new Date() },
+      $and: [{
+        $or: [
+          { visibility: 'public' },
+          { visibility: { $exists: false } }
+        ]
+      }]
     })
       .populate('organisation', 'name type location logo')
       .sort({ createdAt: -1 })
@@ -314,6 +419,7 @@ const updateCourse = async (req, res) => {
   try {
     const {
       title,
+      subtitle,
       description,
       category,
       targetAudience,
@@ -327,7 +433,15 @@ const updateCourse = async (req, res) => {
       applicationDeadline,
       totalSlots,
       applicationQuestions,
-      googleFormLink
+      googleFormLink,
+      learningObjectives,
+      prerequisites,
+      estimatedDuration,
+      difficultyLevel,
+      language,
+      instructorInformation,
+      certificateAvailable,
+      visibility
     } = req.body;
     const parsedQuestions = applicationQuestions === undefined
       ? undefined
@@ -335,13 +449,34 @@ const updateCourse = async (req, res) => {
     const parsedTotalSlots = totalSlots === undefined ? undefined : Number(totalSlots);
     const parsedAgeMin = ageMin === undefined || ageMin === '' ? undefined : Number(ageMin);
     const parsedAgeMax = ageMax === undefined || ageMax === '' ? undefined : Number(ageMax);
+    const parsedObjectives = parseJsonField(learningObjectives, undefined);
+    const parsedPrerequisites = parseJsonField(prerequisites, undefined);
+    const parsedDuration = parseJsonField(estimatedDuration, undefined);
+    const parsedInstructorInformation = parseJsonField(instructorInformation, undefined);
+    const parsedCertificateAvailable = certificateAvailable === undefined
+      ? undefined
+      : certificateAvailable === true || certificateAvailable === 'true';
 
     if (parsedQuestions === null) {
       return error(res, 400, 'Invalid application questions payload');
     }
+    if (
+      parsedObjectives === null
+      || (parsedObjectives !== undefined && !Array.isArray(parsedObjectives))
+      || parsedPrerequisites === null
+      || (parsedPrerequisites !== undefined && !Array.isArray(parsedPrerequisites))
+      || parsedDuration === null
+      || parsedInstructorInformation === null
+    ) {
+      return error(res, 400, 'Course update contains invalid structured fields.');
+    }
 
     if (parsedTotalSlots !== undefined && (!Number.isFinite(parsedTotalSlots) || parsedTotalSlots <= 0)) {
       return error(res, 400, 'Total slots must be a valid number greater than 0');
+    }
+    if (googleFormLink !== undefined) {
+      const googleFormUrlError = validateOptionalHttpsUrl(googleFormLink, 'Google Form link');
+      if (googleFormUrlError) return error(res, 400, googleFormUrlError);
     }
 
     if (ageMin !== undefined && parsedAgeMin !== undefined && !Number.isFinite(parsedAgeMin)) {
@@ -365,28 +500,19 @@ const updateCourse = async (req, res) => {
       return error(res, 400, 'Cannot edit a published course. Close it first.');
     }
 
-    const candidateStart = startDate !== undefined ? new Date(startDate) : course.startDate;
-    const candidateEnd = endDate !== undefined ? new Date(endDate) : course.endDate;
-    const candidateDeadline = applicationDeadline !== undefined
-      ? new Date(applicationDeadline)
-      : course.applicationDeadline;
-    if (
-      Number.isNaN(new Date(candidateStart).getTime())
-      || Number.isNaN(new Date(candidateEnd).getTime())
-      || Number.isNaN(new Date(candidateDeadline).getTime())
-    ) {
-      return error(res, 400, 'Start date, end date, and application deadline must be valid dates');
-    }
-    if (new Date(candidateDeadline) >= new Date(candidateStart)) {
-      return error(res, 400, 'Application deadline must be before the course start date');
-    }
-    if (new Date(candidateStart) >= new Date(candidateEnd)) {
-      return error(res, 400, 'End date must be after the course start date');
-    }
+    const dateError = validateDraftDates({
+      startDate: startDate !== undefined ? startDate : course.startDate,
+      endDate: endDate !== undefined ? endDate : course.endDate,
+      applicationDeadline: applicationDeadline !== undefined
+        ? applicationDeadline
+        : course.applicationDeadline
+    });
+    if (dateError) return error(res, 400, dateError);
 
     const updateData = {};
 
     if (title !== undefined) updateData.title = title;
+    if (subtitle !== undefined) updateData.subtitle = subtitle;
     if (description !== undefined) updateData.description = description;
     if (category !== undefined) updateData.category = category;
     if (targetAudience !== undefined) updateData.targetAudience = targetAudience;
@@ -400,6 +526,14 @@ const updateCourse = async (req, res) => {
     if (applicationDeadline !== undefined) updateData.applicationDeadline = applicationDeadline;
     if (parsedTotalSlots !== undefined) updateData.totalSlots = parsedTotalSlots;
     if (parsedQuestions !== undefined) updateData.applicationQuestions = parsedQuestions;
+    if (parsedObjectives !== undefined) updateData.learningObjectives = parsedObjectives;
+    if (parsedPrerequisites !== undefined) updateData.prerequisites = parsedPrerequisites;
+    if (parsedDuration !== undefined) updateData.estimatedDuration = parsedDuration;
+    if (difficultyLevel !== undefined) updateData.difficultyLevel = difficultyLevel;
+    if (language !== undefined) updateData.language = language;
+    if (parsedInstructorInformation !== undefined) updateData.instructorInformation = parsedInstructorInformation;
+    if (parsedCertificateAvailable !== undefined) updateData.certificateAvailable = parsedCertificateAvailable;
+    if (visibility !== undefined) updateData.visibility = visibility;
     if (googleFormLink !== undefined) {
       updateData.googleFormLink = googleFormLink || null;
     }
@@ -426,7 +560,14 @@ const updateCourse = async (req, res) => {
     await deleteImage(uploadedCoverImage).catch((cleanupError) => {
       console.error('Failed to remove unreferenced MongoDB course image:', cleanupError.message);
     });
-    return error(res, err.statusCode || 500, err.message);
+    console.error('Course update failed:', err);
+    if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+      return error(res, err.statusCode, err.message);
+    }
+    if (err instanceof mongoose.Error.ValidationError || err instanceof mongoose.Error.CastError) {
+      return error(res, 400, err.message);
+    }
+    return error(res, 500, 'Unable to update the course.');
   }
 };
 
@@ -448,7 +589,21 @@ const getPublicationReadiness = async (req, res) => {
       return error(res, 404, 'Course not found');
     }
 
-    return success(res, 200, 'Publication readiness checked', buildPublicationReadiness(course));
+    const readiness = buildPublicationReadiness(course);
+    try {
+      await validateCourseAssets({
+        organisationId: String(course.organisation),
+        courseId: String(course._id),
+        assets: getCourseMediaAssets(course)
+      });
+    } catch (mediaError) {
+      if (!(mediaError instanceof MediaStorageError)) throw mediaError;
+      readiness.ready = false;
+      readiness.sections.media = false;
+      readiness.issues.push({ section: 'Media', message: mediaError.message });
+    }
+    if (readiness.sections.media === undefined) readiness.sections.media = true;
+    return success(res, 200, 'Publication readiness checked', readiness);
   } catch (err) {
     return error(res, 500, 'Unable to check course publication readiness');
   }
@@ -485,6 +640,20 @@ const publishCourse = async (req, res) => {
         'Course is not ready for publication',
         readiness
       );
+    }
+
+    try {
+      await validateCourseAssets({
+        organisationId: String(course.organisation),
+        courseId: String(course._id),
+        assets: getCourseMediaAssets(course)
+      });
+    } catch (mediaError) {
+      if (mediaError instanceof MediaStorageError) {
+        return error(res, mediaError.statusCode, mediaError.message);
+      }
+      console.error('Course media validation failed:', mediaError);
+      return error(res, 502, 'Unable to verify course media before publication.');
     }
 
     course.status = 'published';

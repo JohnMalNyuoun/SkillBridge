@@ -16,7 +16,7 @@ const GroupChatMessageToast = () => {
     if (!groupChatMessageAlert) return undefined;
     const timeoutId = window.setTimeout(clearGroupChatMessageAlert, 8000);
     return () => window.clearTimeout(timeoutId);
-  }, [groupChatMessageAlert?.notificationId]);
+  }, [clearGroupChatMessageAlert, groupChatMessageAlert]);
 
   if (!groupChatMessageAlert) return null;
 

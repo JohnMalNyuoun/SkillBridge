@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const Application = require('../../models/Application');
 const Course = require('../../models/course');
 const { success, error } = require('../../utils/apiResponse');
+const { isSafeHttpsUrl } = require('../../utils/safeUrl');
+const { validateContentBlocks } = require('../../utils/courseContentBlocks');
 
 const managerRoles = new Set(['organisation', 'org_admin', 'staff']);
 
@@ -32,8 +34,8 @@ const validateSectionBody = (body, creating) => {
 };
 
 const validateLessonBody = (body, creating) => {
-  if (!hasOnlyKeys(body, ['title', 'description', 'videoUrl', 'resources'])) {
-    return 'Provide only title, description, videoUrl, and resources.';
+  if (!hasOnlyKeys(body, ['title', 'description', 'videoUrl', 'resources', 'contentBlocks'])) {
+    return 'Provide only title, description, videoUrl, resources, and contentBlocks.';
   }
   if (creating && typeof body.title !== 'string') {
     return 'A lesson title is required.';
@@ -50,18 +52,46 @@ const validateLessonBody = (body, creating) => {
   if (body.videoUrl !== undefined && body.videoUrl !== null && typeof body.videoUrl !== 'string') {
     return 'Video URL must be a string.';
   }
+  if (
+    body.videoUrl !== undefined
+    && body.videoUrl !== null
+    && body.videoUrl !== ''
+    && !isSafeHttpsUrl(body.videoUrl)
+  ) {
+    return 'Video URLs must use HTTPS and cannot include credentials.';
+  }
   if (body.resources !== undefined && (
     !Array.isArray(body.resources)
     || body.resources.some((resource) => (
       !hasOnlyKeys(resource, ['title', 'url'])
       || typeof resource.title !== 'string'
       || typeof resource.url !== 'string'
+      || (resource.url && !isSafeHttpsUrl(resource.url))
     ))
   )) {
     return 'Resources must contain only string title and URL values.';
   }
+  if (body.contentBlocks !== undefined && !validateContentBlocks(body.contentBlocks)) {
+    return 'Content blocks contain an unsupported type or invalid content.';
+  }
   return null;
 };
+
+const normalizeContentBlocks = (blocks) => blocks.map((block, order) => ({
+  ...block,
+  id: block.id || new mongoose.Types.ObjectId().toString(),
+  order,
+  version: 1,
+  content: block.type === 'assessment'
+    ? {
+      ...block.content,
+      questions: (block.content.questions || []).map((question) => ({
+        ...question,
+        id: question.id || new mongoose.Types.ObjectId().toString()
+      }))
+    }
+    : block.content
+}));
 
 const nextOrder = (items) => items.reduce(
   (highest, item) => Math.max(highest, Number.isInteger(item.order) ? item.order : -1),
@@ -72,7 +102,8 @@ const sendOperationError = (res, err) => {
   if (err instanceof mongoose.Error.ValidationError || err instanceof mongoose.Error.CastError) {
     return error(res, 400, err.message);
   }
-  return error(res, 500, err.message || 'Unable to manage course curriculum.');
+  console.error('Curriculum operation failed:', err);
+  return error(res, 500, 'Unable to manage course curriculum.');
 };
 
 const loadAuthorizedCourse = async (req, res) => {
@@ -163,6 +194,7 @@ const applyCurriculumSnapshot = (course, snapshot) => {
       lesson.description = lessonData.description;
       lesson.videoUrl = lessonData.videoUrl;
       lesson.resources = lessonData.resources;
+      lesson.contentBlocks = lessonData.contentBlocks;
       return lesson;
     });
 
@@ -186,6 +218,18 @@ const persistCurriculum = async (course, res, mutateCandidate, message, statusCo
 
   const data = mutateCandidate(candidateCourse);
   candidateCourse.markModified('curriculum');
+  const assetPrefix = `course-media/${candidateCourse.organisation}/${candidateCourse._id}/assets/`;
+  const hasForeignAsset = (candidateCourse.curriculum || []).some((section) => (
+    (section.lessons || []).some((lesson) => (
+      (lesson.contentBlocks || []).some((block) => (
+        block.content?.assetKey
+        && !block.content.assetKey.startsWith(assetPrefix)
+      ))
+    ))
+  ));
+  if (hasForeignAsset) {
+    return error(res, 400, 'Media assets must belong to this course.');
+  }
   await candidateCourse.validate('curriculum');
   const candidateCurriculum = candidateCourse.curriculum.map(
     (section) => section.toObject({ depopulate: true })
@@ -300,10 +344,14 @@ const createLesson = withAuthorizedCourse(async (req, res, course) => {
   if (!section) return;
   return persistCurriculum(course, res, (candidateCourse) => {
     const candidateSection = candidateCourse.curriculum.find((item) => item.id === section.id);
-    candidateSection.lessons.push({
+    const lessonData = {
       ...req.body,
+      ...(req.body.contentBlocks === undefined
+        ? {}
+        : { contentBlocks: normalizeContentBlocks(req.body.contentBlocks) }),
       order: nextOrder(candidateSection.lessons)
-    });
+    };
+    candidateSection.lessons.push(lessonData);
     return candidateSection.lessons[candidateSection.lessons.length - 1];
   }, 'Curriculum lesson created.', 201);
 }, true);
@@ -321,7 +369,9 @@ const updateLesson = withAuthorizedCourse(async (req, res, course) => {
     const candidateSection = candidateCourse.curriculum.find((item) => item.id === section.id);
     const candidateLesson = candidateSection.lessons.find((item) => item.id === lesson.id);
     Object.keys(req.body).forEach((key) => {
-      candidateLesson[key] = req.body[key];
+      candidateLesson[key] = key === 'contentBlocks'
+        ? normalizeContentBlocks(req.body[key])
+        : req.body[key];
     });
     return candidateLesson;
   }, 'Curriculum lesson updated.');

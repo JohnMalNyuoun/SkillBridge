@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { LanguageContext } from '../context/LanguageContext';
+import { LanguageContext } from '../context/LanguageContextValue';
 import { t, isRTL } from '../i18n/i18n';
 
 export const useLanguage = () => {

@@ -4,6 +4,37 @@ const { success, error } = require('../../utils/apiResponse');
 const { notify } = require('../../services/notificationService');
 const posthog = require('../../config/posthog');
 
+const reserveCourseApplicationSlot = async (course) => Course.findOneAndUpdate(
+  {
+    _id: course._id,
+    status: 'published',
+    applicationDeadline: { $gte: new Date() },
+    $and: [{
+      $or: [
+        { visibility: { $in: ['public', 'unlisted'] } },
+        { visibility: { $exists: false } }
+      ]
+    }],
+    $expr: {
+      $lt: [
+        { $ifNull: ['$filledSlots', 0] },
+        '$totalSlots'
+      ]
+    }
+  },
+  { $inc: { filledSlots: 1 } },
+  { new: true }
+);
+
+const releaseCourseApplicationSlot = async (courseId) => Course.findOneAndUpdate(
+  {
+    _id: courseId,
+    $expr: { $gt: [{ $ifNull: ['$filledSlots', 0] }, 0] }
+  },
+  { $inc: { filledSlots: -1 } },
+  { new: true }
+);
+
 // @desc    Apply for a course
 // @route   POST /api/youth/applications/:courseId
 // @access  Youth
@@ -15,7 +46,13 @@ const applyForCourse = async (req, res) => {
     // Find course
     const course = await Course.findOne({
       _id: courseId,
-      status: 'published'
+      status: 'published',
+      $and: [{
+        $or: [
+          { visibility: { $in: ['public', 'unlisted'] } },
+          { visibility: { $exists: false } }
+        ]
+      }]
     });
 
     if (!course) {
@@ -53,24 +90,40 @@ const applyForCourse = async (req, res) => {
       }
     }
 
-    // Create application
-    const application = await Application.create({
-      youth: req.user.id,
-      course: courseId,
-      organisation: course.organisation,
-      answers: answers || []
-    });
+    // Reserve a course slot atomically so simultaneous submissions cannot exceed
+    // the course capacity. This avoids depending on unsupported MongoDB transactions.
+    const reservedCourse = await reserveCourseApplicationSlot(course);
 
-    application.timeline = [{
-      status: 'submitted',
-      timestamp: new Date(),
-      message: 'You submitted your application'
-    }];
-    await application.save();
+    if (!reservedCourse) {
+      return error(res, 400, 'This course is full or no longer accepting applications');
+    }
 
-    // Increment filled slots
-    course.filledSlots += 1;
-    await course.save();
+    let application;
+    try {
+      // Create application
+      application = await Application.create({
+        youth: req.user.id,
+        course: courseId,
+        organisation: course.organisation,
+        answers: answers || []
+      });
+      application.timeline = [{
+        status: 'submitted',
+        timestamp: new Date(),
+        message: 'You submitted your application'
+      }];
+      await application.save();
+    } catch (applicationError) {
+      if (application?._id) {
+        await Application.deleteOne({ _id: application._id });
+      }
+      await releaseCourseApplicationSlot(course._id);
+      if (applicationError.code === 11000) {
+        return error(res, 400, 'You have already applied for this course');
+      }
+      console.error('Application creation failed:', applicationError);
+      throw applicationError;
+    }
 
     await notify({
       recipient: course.organisation,
@@ -99,10 +152,11 @@ const applyForCourse = async (req, res) => {
     return success(res, 201, 'Application submitted successfully', application);
 
   } catch (err) {
+    console.error('Application submission failed:', err);
     if (err.code === 11000) {
       return error(res, 400, 'You have already applied for this course');
     }
-    return error(res, 500, err.message);
+    return error(res, 500, 'Unable to submit your application.');
   }
 };
 
@@ -149,9 +203,13 @@ const withdrawApplication = async (req, res) => {
     await application.save();
 
     // Decrement filled slots
-    await Course.findByIdAndUpdate(application.course, {
-      $inc: { filledSlots: -1 }
-    });
+    await Course.findOneAndUpdate(
+      {
+        _id: application.course,
+        $expr: { $gt: [{ $ifNull: ['$filledSlots', 0] }, 0] }
+      },
+      { $inc: { filledSlots: -1 } }
+    );
 
     posthog.capture({
       distinctId: req.user.id,
@@ -172,5 +230,7 @@ const withdrawApplication = async (req, res) => {
 module.exports = {
   applyForCourse,
   getMyApplications,
-  withdrawApplication
+  withdrawApplication,
+  reserveCourseApplicationSlot,
+  releaseCourseApplicationSlot
 };

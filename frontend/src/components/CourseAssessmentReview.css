@@ -1,0 +1,128 @@
+.assessment-review {
+  display: grid;
+  gap: 14px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 20px;
+}
+
+.assessment-review__header,
+.assessment-review__item > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.assessment-review__header h2,
+.assessment-review__item h3 {
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.assessment-review__header p,
+.assessment-review__item header p {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.assessment-review__list {
+  display: grid;
+  gap: 12px;
+}
+
+.assessment-review__item,
+.assessment-review__empty {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 14px;
+  background: var(--bg-card);
+}
+
+.assessment-review__status {
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.assessment-review__status--submitted {
+  background: var(--fb-blue-subtle);
+  color: var(--fb-blue);
+}
+
+.assessment-review__item dl {
+  display: grid;
+  gap: 10px;
+}
+
+.assessment-review__item dl > div {
+  display: grid;
+  gap: 4px;
+}
+
+.assessment-review__item dt {
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.assessment-review__item dd,
+.assessment-review__grade {
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+}
+
+.assessment-review__form {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 12px;
+}
+
+.assessment-review__form label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.assessment-review__form input,
+.assessment-review__form textarea {
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.assessment-review__error,
+.assessment-review__notice {
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 0.85rem;
+}
+
+.assessment-review__notice {
+  border-color: var(--success-primary);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.assessment-review__empty {
+  border-style: dashed;
+  color: var(--text-muted);
+}

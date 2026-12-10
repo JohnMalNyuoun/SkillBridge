@@ -50,7 +50,7 @@ const CourseAnalytics = () => {
 
       {/* Header */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-base) 0%, var(--fb-blue-subtle) 100%)',
+        background: 'var(--bg-base)',
         padding: '32px 20px 36px'
       }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
@@ -62,7 +62,7 @@ const CourseAnalytics = () => {
               cursor: 'pointer',
               fontWeight: 600
             }}>
-              ← Back to Dashboard
+              Back to Dashboard
             </Link>
           </div>
           <h1 style={{
@@ -84,7 +84,7 @@ const CourseAnalytics = () => {
         
         {/* Combined Line Graph Section */}
         <div style={{
-          background: 'linear-gradient(135deg, var(--bg-card) 0%, var(--bg-card) 100%)',
+          background: 'var(--bg-card)',
           border: '2px solid var(--fb-blue)',
           borderRadius: '16px',
           padding: '32px',
@@ -287,7 +287,7 @@ const CourseAnalytics = () => {
             }}>
               {applications.map((item, i) => (
                 <div key={i} style={{
-                  background: 'linear-gradient(135deg, var(--bg-card) 0%, var(--bg-card) 100%)',
+                  background: 'var(--bg-card)',
                   border: '1px solid var(--border-color)',
                   borderRadius: '12px',
                   overflow: 'hidden',

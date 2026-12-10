@@ -4,6 +4,7 @@ import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import ShareButton from '../../components/common/ShareButton';
 import CurriculumEditor from '../../components/CurriculumEditor';
+import CourseAssessmentReview from '../../components/CourseAssessmentReview';
 import { getOrgCourse } from '../../services/courseService';
 import { resolveImageUrl } from '../../utils/imageUrl';
 import useAuth from '../../hooks/useAuth';
@@ -54,7 +55,7 @@ const OrgCourseDetail = () => {
               marginBottom: '8px'
             }}
           >
-            ← Back to Courses
+            Back to Courses
           </button>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '4px' }}>
             Course Details
@@ -156,6 +157,10 @@ const OrgCourseDetail = () => {
                 courseId={course._id}
                 courseStatus={course.status}
               />
+            )}
+
+            {canManageCurriculum && (
+              <CourseAssessmentReview courseId={course._id} />
             )}
 
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', borderTop: '1px solid var(--border-color)', paddingTop: '12px' }}>

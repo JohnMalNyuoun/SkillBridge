@@ -165,7 +165,7 @@ const Navbar = () => {
     { label: 'Certificates', path: '/org/certificates', icon: 'book' },
     { label: 'Group Chats', path: '/org/group-chats', icon: 'chat' },
     { label: t('nav.notifications'), path: '/org/notifications', icon: 'bell' },
-    { label: t('profile.helpSupport'),       path: '/org/impact',       icon: 'trending' }
+    { label: t('profile.helpSupport'),       path: '/help',             icon: 'chat' }
   ];
 
   const traineeLinks = [
@@ -287,7 +287,7 @@ const Navbar = () => {
         to={link.path}
         onClick={() => {
           setAccountMenuOpen(false);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0 });
         }}
         className={compact ? undefined : 'fh-nav-link'}
         aria-current={active ? 'page' : undefined}
@@ -366,7 +366,7 @@ const Navbar = () => {
           <Link
             className="fh-nav-link"
             to={getAccountPath()}
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            onClick={() => window.scrollTo({ top: 0 })}
             aria-label="Account settings"
             title={sidebarCollapsed ? 'Account settings' : undefined}
           >
@@ -410,7 +410,6 @@ const Navbar = () => {
             >
               <span className="fh-user-avatar" aria-hidden="true">{initials}</span>
               <span className="fh-user-button__label">{displayName}</span>
-              <span aria-hidden="true">⌄</span>
             </button>
             {accountMenuOpen && (
               <div className="fh-account-menu">
@@ -429,7 +428,7 @@ const Navbar = () => {
                 key={link.path}
                 to={link.path}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => window.scrollTo({ top: 0 })}
               >
                 <Icon name={link.icon} active={active} size={17} />
                 {link.label}

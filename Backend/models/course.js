@@ -1,11 +1,8 @@
 const mongoose = require('mongoose');
+const { validateContentBlocks } = require('../utils/courseContentBlocks');
 
 const curriculumLimits = {
-  sections: 30,
-  lessonsPerSection: 50,
-  lessonsTotal: 500,
-  resourcesPerLesson: 10,
-  resourcesTotal: 1000,
+  serializedBytes: 10 * 1024 * 1024,
   titleLength: 160,
   descriptionLength: 2000,
   resourceUrlLength: 2048,
@@ -77,6 +74,53 @@ const courseResourceSchema = new mongoose.Schema({
   }
 }, { _id: false });
 
+const courseContentBlockSchema = new mongoose.Schema({
+  id: {
+    type: String,
+    required: true,
+    default: () => new mongoose.Types.ObjectId().toString(),
+    trim: true,
+    immutable: true,
+    match: /^[a-f\d]{24}$/i
+  },
+  order: {
+    type: Number,
+    required: true,
+    min: 0,
+    validate: {
+      validator: Number.isInteger,
+      message: 'Content block order must be a non-negative integer.'
+    }
+  },
+  version: {
+    type: Number,
+    required: true,
+    default: 1,
+    enum: [1]
+  },
+  type: {
+    type: String,
+    required: true,
+    enum: ['text', 'video', 'document', 'image', 'downloadable_resource', 'external_resource', 'assessment']
+  },
+  content: {
+    type: mongoose.Schema.Types.Mixed,
+    required: true,
+    validate: {
+      validator(value) {
+        return validateContentBlocks([{
+          id: this.id,
+          order: this.order,
+          version: this.version,
+          type: this.type,
+          content: value
+        }]);
+      },
+      message: 'Content block has an invalid type-specific payload.'
+    }
+  }
+}, { _id: false });
+
 const courseLessonSchema = new mongoose.Schema({
   id: {
     type: String,
@@ -123,14 +167,11 @@ const courseLessonSchema = new mongoose.Schema({
   },
   resources: {
     type: [courseResourceSchema],
-    default: [],
-    validate: {
-      validator: (resources) => (
-        Array.isArray(resources)
-        && resources.length <= curriculumLimits.resourcesPerLesson
-      ),
-      message: `Each lesson can contain at most ${curriculumLimits.resourcesPerLesson} resources.`
-    }
+    default: []
+  },
+  contentBlocks: {
+    type: [courseContentBlockSchema],
+    default: []
   }
 }, { _id: false });
 
@@ -138,52 +179,44 @@ const courseSectionSchema = new mongoose.Schema({
   ...orderedItemFields,
   lessons: {
     type: [courseLessonSchema],
-    default: [],
-    validate: {
-      validator: (lessons) => (
-        Array.isArray(lessons)
-        && lessons.length <= curriculumLimits.lessonsPerSection
-        && lessons.every(Boolean)
-        && hasUniqueValues(lessons, (lesson) => lesson.id)
-        && hasUniqueValues(lessons, (lesson) => lesson.order)
-      ),
-      message: `A section can contain at most ${curriculumLimits.lessonsPerSection} lessons with unique identifiers and order values.`
-    }
+    default: []
   }
 }, { _id: false });
 
 const isValidCurriculum = (sections) => {
-  if (!Array.isArray(sections) || sections.length > curriculumLimits.sections) {
+  if (!Array.isArray(sections)) return false;
+  let serialized;
+  try {
+    serialized = JSON.stringify(sections);
+  } catch (err) {
     return false;
   }
+  if (Buffer.byteLength(serialized, 'utf8') > curriculumLimits.serializedBytes) return false;
 
-  if (!sections.every((section) => (
-    section
-    && Array.isArray(section.lessons)
-    && section.lessons.every((lesson) => (
-      lesson && Array.isArray(lesson.resources)
-    ))
-  ))) {
-    return false;
+  const allLessons = [];
+  const allBlocks = [];
+  for (const section of sections) {
+    if (!section || !Array.isArray(section.lessons)) return false;
+    allLessons.push(...section.lessons);
+    for (const lesson of section.lessons) {
+      if (!lesson || !Array.isArray(lesson.resources)) return false;
+      if (lesson.contentBlocks !== undefined) {
+        const contentBlocks = lesson.contentBlocks.map((block) => (
+          typeof block.toObject === 'function'
+            ? block.toObject({ depopulate: true })
+            : block
+        ));
+        if (!validateContentBlocks(contentBlocks)) return false;
+        allBlocks.push(...contentBlocks);
+      }
+    }
   }
-
-  let lessonCount = 0;
-  let resourceCount = 0;
-  const lessonIds = [];
-  sections.forEach((section) => {
-    lessonCount += section.lessons.length;
-    section.lessons.forEach((lesson) => {
-      resourceCount += lesson.resources.length;
-      lessonIds.push(lesson.id);
-    });
-  });
-
   return (
-    lessonCount <= curriculumLimits.lessonsTotal
-    && resourceCount <= curriculumLimits.resourcesTotal
-    && hasUniqueValues(sections, (section) => section.id)
+    hasUniqueValues(sections, (section) => section.id)
     && hasUniqueValues(sections, (section) => section.order)
-    && hasUniqueValues(lessonIds, (lessonId) => lessonId)
+    && hasUniqueValues(allLessons, (lesson) => lesson.id)
+    && sections.every((section) => hasUniqueValues(section.lessons, (lesson) => lesson.order))
+    && allBlocks.length === new Set(allBlocks.map((block) => block.id)).size
   );
 };
 
@@ -210,12 +243,59 @@ const courseSchema = new mongoose.Schema({
   // Basic Info
   title: {
     type: String,
-    required: true,
+    required() {
+      return this.status === 'published';
+    },
     trim: true
+  },
+  subtitle: {
+    type: String,
+    trim: true,
+    maxlength: 240,
+    default: ''
   },
   description: {
     type: String,
-    required: true
+    required() {
+      return this.status === 'published';
+    },
+    default: ''
+  },
+  learningObjectives: {
+    type: [String],
+    default: []
+  },
+  prerequisites: {
+    type: [String],
+    default: []
+  },
+  estimatedDuration: {
+    value: { type: Number, min: 1 },
+    unit: { type: String, enum: ['minutes', 'hours', 'days', 'weeks'] }
+  },
+  difficultyLevel: {
+    type: String,
+    enum: ['beginner', 'intermediate', 'advanced', 'all_levels']
+  },
+  language: {
+    type: String,
+    trim: true,
+    maxlength: 20,
+    default: 'en'
+  },
+  instructorInformation: {
+    name: { type: String, trim: true, maxlength: 160 },
+    title: { type: String, trim: true, maxlength: 160 },
+    bio: { type: String, trim: true, maxlength: 4000 }
+  },
+  certificateAvailable: {
+    type: Boolean,
+    default: false
+  },
+  visibility: {
+    type: String,
+    enum: ['public', 'unlisted', 'private'],
+    default: 'public'
   },
   category: {
     type: String,
@@ -229,14 +309,18 @@ const courseSchema = new mongoose.Schema({
       'leadership',
       'other'
     ],
-    required: true
+    required() {
+      return this.status === 'published';
+    }
   },
 
   // Targeting
   targetAudience: {
     type: String,
     enum: ['refugee', 'host_community', 'both'],
-    required: true
+    required() {
+      return this.status === 'published';
+    }
   },
   ageMin: { type: Number },
   ageMax: { type: Number },
@@ -249,20 +333,50 @@ const courseSchema = new mongoose.Schema({
   // Logistics
   location: {
     type: String,
-    required: true
+    required() {
+      return this.status === 'published';
+    },
+    default: ''
   },
   deliveryMode: {
     type: String,
     enum: ['in_person', 'online', 'hybrid'],
-    required: true
+    required() {
+      return this.status === 'published';
+    }
   },
-  startDate: { type: Date, required: true },
-  endDate: { type: Date, required: true },
-  applicationDeadline: { type: Date, required: true },
+  startDate: {
+    type: Date,
+    required() {
+      return this.status === 'published';
+    }
+  },
+  endDate: {
+    type: Date,
+    required() {
+      return this.status === 'published';
+    }
+  },
+  applicationDeadline: {
+    type: Date,
+    required() {
+      return this.status === 'published';
+    }
+  },
 
   // Capacity
-  totalSlots: { type: Number, required: true },
-  filledSlots: { type: Number, default: 0 },
+  totalSlots: {
+    type: Number,
+    required() {
+      return this.status === 'published';
+    },
+    min: [1, 'Total slots must be at least 1']
+  },
+  filledSlots: {
+    type: Number,
+    default: 0,
+    min: [0, 'Filled slots cannot be negative']
+  },
 
   // Application Questions
   applicationQuestions: [
@@ -319,7 +433,7 @@ curriculum: {
   default: undefined,
   validate: {
     validator: isValidCurriculum,
-    message: 'Curriculum exceeds its section, lesson, or resource limits, or contains duplicate identifiers/order values.'
+    message: 'Curriculum exceeds the serialized size limit or contains invalid identifiers, content blocks, or ordering.'
   }
 }
 

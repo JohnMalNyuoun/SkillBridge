@@ -11,11 +11,11 @@ const {
 } = require('../../controllers/organisation/profile');
 const { protect } = require('../../middleware/auth');
 const { isOrganisation } = require('../../middleware/isOrganisation');
-const { uploadLogo } = require('../../middleware/upload');
+const { uploadLogo, validateUploadedImage } = require('../../middleware/upload');
 
 router.get('/', protect, isOrganisation, getProfile);
 router.put('/', protect, isOrganisation, updateProfile);
-router.put('/logo', protect, isOrganisation, uploadLogo.single('logo'), updateLogo);
+router.put('/logo', protect, isOrganisation, uploadLogo.single('logo'), validateUploadedImage, updateLogo);
 router.post('/password/request-code', protect, isOrganisation, requestPasswordChangeCode);
 router.put('/password', protect, isOrganisation, changePassword);
 router.put('/notifications', protect, isOrganisation, updateNotifications);

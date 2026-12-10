@@ -231,11 +231,47 @@ test('assigned staff can manage curriculum for their course', async () => {
     course,
     handler: createLesson,
     params: { sectionId },
-    body: { title: 'First lesson', videoUrl: 'https://videos.example.org/first.mp4' }
+    body: {
+      title: 'First lesson',
+      videoUrl: 'https://videos.example.org/first.mp4',
+      contentBlocks: [{
+        order: 0,
+        version: 1,
+        type: 'text',
+        content: {
+          document: {
+            type: 'doc',
+            content: [{
+              type: 'paragraph',
+              content: [{ type: 'text', text: 'Read this lesson.' }]
+            }]
+          }
+        }
+      }]
+    }
   }, ({ response }) => {
-    assert.equal(response.statusCode, 201);
+    assert.equal(response.statusCode, 201, JSON.stringify(response.body));
     assert.equal(response.body.data.id, course.curriculum[0].lessons[0].id);
+    assert.match(course.curriculum[0].lessons[0].contentBlocks[0].id, /^[a-f\d]{24}$/i);
     assert.equal(saveState.count, 1);
+  });
+
+  const lessonId = course.curriculum[0].lessons[0].id;
+  await withRequest({
+    actor,
+    organisation: makeOrganisation(organisationId),
+    course,
+    handler: updateLesson,
+    params: { sectionId, lessonId },
+    body: { title: 'Updated lesson' }
+  }, ({ response }) => {
+    assert.equal(response.statusCode, 200);
+    assert.equal(course.curriculum[0].lessons[0].title, 'Updated lesson');
+    assert.equal(
+      course.curriculum[0].lessons[0].contentBlocks[0].content.document.content[0].content[0].text,
+      'Read this lesson.'
+    );
+    assert.equal(saveState.count, 2);
   });
 });
 
@@ -607,7 +643,7 @@ test('missing courses and invalid curriculum item IDs are handled safely', async
   });
 });
 
-test('curriculum schema limits reject oversized API changes without saving', async () => {
+test('curriculum supports more than the legacy section and lesson counts', async () => {
   const organisationId = new mongoose.Types.ObjectId();
   const actor = makeActor('org_admin', organisationId);
   const curriculum = makeCurriculum(30, 0);
@@ -620,9 +656,9 @@ test('curriculum schema limits reject oversized API changes without saving', asy
     handler: createSection,
     body: { title: 'Over the limit' }
   }, ({ response }) => {
-    assert.equal(response.statusCode, 400);
-    assert.equal(saveState.count, 0);
-    assert.equal(course.curriculum.length, 30);
+    assert.equal(response.statusCode, 201);
+    assert.equal(saveState.count, 1);
+    assert.equal(course.curriculum.length, 31);
   });
 
   const lessonSectionId = new mongoose.Types.ObjectId().toString();
@@ -648,9 +684,9 @@ test('curriculum schema limits reject oversized API changes without saving', asy
     params: { sectionId: lessonSectionId },
     body: { title: 'Over the lesson limit' }
   }, ({ response }) => {
-    assert.equal(response.statusCode, 400);
-    assert.equal(courseAtLessonLimit.saveState.count, 0);
-    assert.equal(courseAtLessonLimit.course.curriculum[0].lessons.length, 50);
+    assert.equal(response.statusCode, 201);
+    assert.equal(courseAtLessonLimit.saveState.count, 1);
+    assert.equal(courseAtLessonLimit.course.curriculum[0].lessons.length, 51);
   });
 });
 

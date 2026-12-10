@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   if (mode !== 'android') {
     plugins.push(VitePWA({
       strategies: 'injectManifest',
-      srcDir: 'src',
+      srcDir: 'src',  
       filename: 'sw.js',
       registerType: 'prompt',
       injectRegister: null,

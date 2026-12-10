@@ -256,7 +256,7 @@ const OrgProfile = () => {
               marginBottom: '6px'
             }}
           >
-            ← Back to Menu
+            Back to Menu
           </button>
           <h1 style={{ fontSize: '1.5rem', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '6px' }}>
             {t('profile.title')}

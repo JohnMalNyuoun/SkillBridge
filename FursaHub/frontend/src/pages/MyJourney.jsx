@@ -122,7 +122,7 @@ export default function MyJourney() {
             <div className="flex items-center justify-between mb-xl">
               <h3 className="font-headline-sm text-headline-sm text-primary">Your Progress Data</h3>
               <button className="text-primary font-label-md flex items-center gap-xs">
-                View Full Report <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                View Full Report
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-lg">

@@ -79,7 +79,7 @@ const Updates = () => {
 
       {/* Header */}
       <div style={{
-        background: 'linear-gradient(160deg, var(--bg-base) 0%, var(--fb-blue-subtle) 100%)',
+        background: 'var(--bg-base)',
         padding: '48px 20px',
         textAlign: 'center'
       }}>

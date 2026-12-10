@@ -49,19 +49,11 @@ const YouthRegister = () => {
   };
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      background: 'linear-gradient(160deg, var(--bg-base) 0%, var(--fb-blue-subtle) 100%)',
-      display: 'flex',
-      alignItems: 'flex-start',
-      justifyContent: 'center',
-      padding: '24px 16px'
-    }}>
+    <div className="fh-auth-page fh-auth-page--background" style={{ minHeight: '100vh' }}>
       <div className="fh-auth-card" style={{
         width: '100%',
         maxWidth: '400px',
-        padding: '32px 20px',
-        marginTop: '24px'
+        padding: '32px 20px'
       }}>
         <div style={{ textAlign: 'center', marginBottom: '32px' }}>
           <h1 style={{

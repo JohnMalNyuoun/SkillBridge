@@ -54,7 +54,7 @@ export default function Landing() {
         {/* Hero Section */}
         <section className="relative h-[80vh] flex items-center justify-center overflow-hidden">
           <div className="absolute inset-0 z-0">
-            <div className="absolute inset-0 z-10" style={{ background: 'linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5))' }}></div>
+            <div className="absolute inset-0 z-10" style={{ background: 'rgba(0,0,0,0.5)' }}></div>
             <img
               alt="FursaHub Community"
               className="w-full h-full object-cover"

@@ -4,6 +4,7 @@ import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
 import ShareButton from '../../components/common/ShareButton';
+import PublishedCourseCard from '../../components/common/PublishedCourseCard';
 import useAuth from '../../hooks/useAuth';
 import {
   getOrgCourses,
@@ -14,8 +15,6 @@ import {
   deleteCourse
 } from '../../services/courseService';
 import { followTarget, unfollowTarget } from '../../services/followService';
-import { COURSE_CATEGORIES } from '../../utils/constants';
-import { resolveImageUrl } from '../../utils/imageUrl';
 
 const Courses = () => {
   const { user } = useAuth();
@@ -203,7 +202,7 @@ const Courses = () => {
         </div>
       </div>
 
-      <div className="fh-container">
+      <div className="fh-container org-course-page">
         {canManageCourses && <section
           aria-label="Create a course post"
           style={{
@@ -347,128 +346,27 @@ const Courses = () => {
                   : 'No other organisations have active public courses right now.'}
               </div>
             ) : (
-              visibleDiscoverCourses.map((course, index) => {
-                const courseCover = resolveImageUrl(course.coverImage);
-                const organisationId = course.organisation?._id;
-
-                return (
-                  <article key={course._id} style={{
-                    marginBottom: '14px',
-                    padding: '18px',
-                    background: 'var(--bg-card)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '14px',
-                    boxShadow: 'var(--card-shadow)',
-                    overflow: 'hidden'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-                      {course.organisation?.logo ? (
-                        <img
-                          src={resolveImageUrl(course.organisation.logo)}
-                          alt={course.organisation.name || 'Organisation'}
-                          style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <div aria-hidden="true" style={{
-                          width: '42px',
-                          height: '42px',
-                          flex: '0 0 42px',
-                          borderRadius: '50%',
-                          display: 'grid',
-                          placeItems: 'center',
-                          background: 'var(--fb-blue-subtle)',
-                          color: 'var(--fb-blue)',
-                          fontWeight: 900
-                        }}>
-                          {(course.organisation?.name || 'O').charAt(0).toUpperCase()}
-                        </div>
+              <div className="org-course-grid">
+                {visibleDiscoverCourses.map((course, index) => {
+                  const organisationId = course.organisation?._id;
+                  return (
+                    <PublishedCourseCard
+                      key={course._id}
+                      course={course}
+                      eagerImage={index < 4}
+                      status="Published"
+                      to={`/courses/${course._id}`}
+                    >
+                      {organisationId && (
+                        <Link to={`/profiles/organisation/${organisationId}`}>Organisation</Link>
                       )}
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <Link to={`/profiles/organisation/${organisationId}`} style={{
-                          color: 'var(--text-primary)',
-                          fontSize: '0.9rem',
-                          fontWeight: 800
-                        }}>
-                          {course.organisation?.name || 'Organisation'}
-                        </Link>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>
-                          Posted {new Date(course.createdAt).toLocaleDateString()}
-                        </p>
-                      </div>
                       <button
                         type="button"
                         onClick={() => handleFollowOrganisation(course)}
                         disabled={!organisationId || followActionId === organisationId}
-                        style={{
-                          padding: '7px 12px',
-                          border: course.isFollowed ? '1px solid var(--fb-blue)' : 'none',
-                          borderRadius: '999px',
-                          color: course.isFollowed ? 'var(--fb-blue)' : 'var(--text-on-primary)',
-                          background: course.isFollowed ? 'transparent' : 'var(--fb-blue)',
-                          fontSize: '0.8rem',
-                          fontWeight: 800,
-                          opacity: followActionId === organisationId ? 0.65 : 1
-                        }}
                       >
                         {followActionId === organisationId ? 'Updating...' : course.isFollowed ? 'Following' : 'Follow'}
                       </button>
-                    </div>
-
-                    <h3 style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 800, marginBottom: '6px' }}>
-                      {course.title}
-                    </h3>
-                    <p style={{
-                      color: 'var(--text-secondary)',
-                      fontSize: '0.88rem',
-                      lineHeight: 1.6,
-                      whiteSpace: 'pre-wrap',
-                      marginBottom: '12px'
-                    }}>
-                      {course.description}
-                    </p>
-                    {courseCover && (
-                      <div
-                        style={{
-                          width: 'calc(100% + 36px)',
-                          margin: '0 -18px 12px',
-                          overflow: 'hidden'
-                        }}
-                      >
-                        <img
-                          src={courseCover}
-                          alt={`${course.title} course cover`}
-                          loading={index === 0 ? 'eager' : 'lazy'}
-                          decoding="async"
-                          style={{
-                            width: '100%',
-                            height: 'auto',
-                            maxHeight: '520px',
-                            objectFit: 'cover',
-                            display: 'block'
-                          }}
-                        />
-                      </div>
-                    )}
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '12px' }}>
-                      {COURSE_CATEGORIES.find((category) => category.value === course.category)?.label || course.category}
-                      {' · '}{course.location}
-                      {' · '}Apply by {new Date(course.applicationDeadline).toLocaleDateString()}
-                    </p>
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      flexWrap: 'wrap',
-                      paddingTop: '12px',
-                      borderTop: '1px solid var(--border-color)'
-                    }}>
-                      <Link to={`/profiles/organisation/${organisationId}`} style={{
-                        color: 'var(--text-secondary)',
-                        fontSize: '0.82rem',
-                        fontWeight: 700
-                      }}>
-                        Organisation profile
-                      </Link>
                       <ShareButton
                         url={`${window.location.origin}/courses/${course._id}`}
                         title={course.title}
@@ -477,10 +375,10 @@ const Courses = () => {
                         entityId={course._id}
                         compact
                       />
-                    </div>
-                  </article>
-                );
-              })
+                    </PublishedCourseCard>
+                  );
+                })}
+              </div>
             )}
           </section>
         ) : (
@@ -516,132 +414,61 @@ const Courses = () => {
                     </p>
                   </div>
 
-                  <div>
+                  <div className="org-course-grid">
                     {section.items.map((course, idx) => {
-                      const cardImage = resolveImageUrl(course.coverImage);
                       const isPublic = course.status === 'published'
                         && new Date(course.applicationDeadline) >= new Date();
                       return (
-                        <div key={course._id} style={{
-                          padding: '18px 0',
-                          borderBottom: '1px solid var(--border-color)'
-                        }}>
-                          {cardImage && (
-                            <div style={{
-                              width: '100%',
-                              marginBottom: '16px'
-                            }}>
-                              <img
-                                src={cardImage}
-                                alt={`${course.title} course cover`}
-                                loading={idx === 0 ? 'eager' : 'lazy'}
-                                decoding="async"
-                                style={{
-                                  width: '100%',
-                                  height: 'auto',
-                                  maxHeight: '520px',
-                                  objectFit: 'cover',
-                                  display: 'block'
-                                }}
-                              />
-                            </div>
+                        <PublishedCourseCard
+                          key={course._id}
+                          course={course}
+                          eagerImage={idx === 0}
+                          status={course.status}
+                          to={`/org/courses/${course._id}`}
+                        >
+                          {canManageCourses && course.status !== 'published' && (
+                            <Link to={`/org/courses/${course._id}/edit`}>Edit</Link>
                           )}
-
-                          <div>
-                            <div style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'flex-start',
-                              gap: '10px',
-                              marginBottom: '10px'
-                            }}>
-                              <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', lineHeight: 1.3 }}>
-                                {course.title || `Course ${idx + 1}`}
-                              </h3>
-                              <span className={`fh-badge fh-badge-${course.status}`}>
-                                {course.status}
-                              </span>
-                            </div>
-
-                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                              <Link
-                                to={`/org/courses/${course._id}`}
-                                style={{
-                                  border: '1px solid var(--border-color)',
-                                  background: 'transparent',
-                                  color: 'var(--text-secondary)',
-                                  borderRadius: '999px',
-                                  padding: '8px 12px',
-                                  fontSize: '0.8rem',
-                                  fontWeight: 700,
-                                  textDecoration: 'none'
-                                }}
+                          {canManageCourses && course.status === 'draft' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={actionLoading === course._id + '_publish'}
+                                onClick={() => handlePublish(course._id)}
                               >
-                                View
-                              </Link>
-
-                              {canManageCourses && course.status !== 'published' && (
-                                <Link
-                                  to={`/org/courses/${course._id}/edit`}
-                                  style={{
-                                    border: '1px solid var(--fb-blue)',
-                                    background: 'transparent',
-                                    color: 'var(--fb-blue)',
-                                    borderRadius: '999px',
-                                    padding: '8px 12px',
-                                    fontSize: '0.8rem',
-                                    fontWeight: 700,
-                                    textDecoration: 'none'
-                                  }}
-                                >
-                                  Edit
-                                </Link>
+                                {actionLoading === course._id + '_publish' ? 'Publishing...' : 'Publish'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionLoading === course._id + '_delete'}
+                                onClick={() => handleDelete(course._id)}
+                              >
+                                {actionLoading === course._id + '_delete' ? 'Deleting...' : 'Delete'}
+                              </button>
+                            </>
+                          )}
+                          {canManageCourses && course.status === 'published' && (
+                            <>
+                              {isPublic && (
+                                <ShareButton
+                                  url={`${window.location.origin}/courses/${course._id}`}
+                                  title={course.title}
+                                  text={course.description?.slice(0, 200)}
+                                  entityType="course"
+                                  entityId={course._id}
+                                  compact
+                                />
                               )}
-
-                              {canManageCourses && course.status === 'draft' && (
-                                <>
-                                  <Button
-                                    loading={actionLoading === course._id + '_publish'}
-                                    onClick={() => handlePublish(course._id)}
-                                    style={{ fontSize: '0.8rem', padding: '8px 12px' }}
-                                  >
-                                    Publish
-                                  </Button>
-                                  <Button
-                                    variant="danger"
-                                    loading={actionLoading === course._id + '_delete'}
-                                    onClick={() => handleDelete(course._id)}
-                                    style={{ fontSize: '0.8rem', padding: '8px 12px' }}
-                                  >
-                                    Delete
-                                  </Button>
-                                </>
-                              )}
-                              {canManageCourses && course.status === 'published' && (
-                                <>
-                                  {isPublic && (
-                                    <ShareButton
-                                      url={`${window.location.origin}/courses/${course._id}`}
-                                      title={course.title}
-                                      text={course.description?.slice(0, 200)}
-                                      entityType="course"
-                                      entityId={course._id}
-                                      compact
-                                    />
-                                  )}
-                                  <Button
-                                    variant="outline"
-                                    loading={actionLoading === course._id + '_close'}
-                                    onClick={() => handleClose(course._id)}
-                                    style={{ fontSize: '0.8rem', padding: '8px 12px' }}
-                                  >
-                                    Close Course
-                                  </Button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                              <button
+                                type="button"
+                                disabled={actionLoading === course._id + '_close'}
+                                onClick={() => handleClose(course._id)}
+                              >
+                                {actionLoading === course._id + '_close' ? 'Closing...' : 'Close'}
+                              </button>
+                            </>
+                          )}
+                        </PublishedCourseCard>
                       );
                     })}
                   </div>

@@ -119,7 +119,7 @@ export default function UserProfileView() {
               onClick={() => navigate(-1)}
               className="px-md py-sm rounded-full border border-outline-variant text-on-surface-variant hover:bg-surface-container-high"
             >
-              <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+              Back
             </button>
           </div>
         </div>
@@ -210,7 +210,7 @@ function CoverBanner({ url, isOwner, onUploaded }) {
           onError={(e) => { e.currentTarget.style.display = 'none'; }}
         />
       ) : (
-        <div className="w-full h-full" style={{ background: `linear-gradient(135deg, ${PRIMARY} 0%, #0b3d33 100%)` }} />
+        <div className="w-full h-full" style={{ background: PRIMARY }} />
       )}
       {isOwner && (
         <>
@@ -425,7 +425,7 @@ function StoriesTab({ stories, owner }) {
           <div className="mt-sm flex items-center gap-md text-label-sm text-on-surface-variant">
             <span className="flex items-center gap-xs"><span className="material-symbols-outlined text-[16px]">favorite</span>{s.likesCount}</span>
             <span className="flex items-center gap-xs"><span className="material-symbols-outlined text-[16px]">chat_bubble</span>{s.commentsCount}</span>
-            <Link to="/inspire" className="ml-auto font-bold hover:underline" style={{ color: PRIMARY }}>Open in Inspire →</Link>
+            <Link to="/inspire" className="ml-auto font-bold hover:underline" style={{ color: PRIMARY }}>Open in Inspire</Link>
           </div>
         </article>
       ))}
@@ -462,7 +462,7 @@ function OpportunitiesTab({ opportunities, owner }) {
             <p className="text-body-sm text-on-surface-variant line-clamp-3 whitespace-pre-wrap"><Linkify text={o.description} /></p>
             <div className="mt-sm flex items-center justify-between">
               <span className="text-label-sm text-on-surface-variant">{o.location || (o.remote ? 'Remote' : '')}</span>
-              <Link to="/explore" className="font-bold text-label-sm hover:underline" style={{ color: PRIMARY }}>Open in Explore →</Link>
+              <Link to="/explore" className="font-bold text-label-sm hover:underline" style={{ color: PRIMARY }}>Open in Explore</Link>
             </div>
           </article>
         );

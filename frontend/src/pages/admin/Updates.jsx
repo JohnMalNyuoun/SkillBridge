@@ -120,7 +120,6 @@ const AdminUpdates = () => {
             cursor: 'pointer'
           }}
         >
-          <span style={{ color: 'var(--fb-blue)', fontSize: '1rem', lineHeight: 1 }}>←</span>
           <span>Back</span>
         </button>
       </div>

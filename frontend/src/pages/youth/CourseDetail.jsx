@@ -119,7 +119,7 @@ const CourseDetail = () => {
             padding: 0
           }}
         >
-          ← Back to courses
+          Back to courses
         </button>
 
         {/* Header */}
@@ -148,7 +148,7 @@ const CourseDetail = () => {
               height: '220px',
               borderBottom: '1px solid var(--border-color)',
               marginBottom: '24px',
-              background: 'linear-gradient(135deg, var(--bg-section-alt) 0%, var(--bg-card) 100%)',
+              background: 'var(--bg-section-alt)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -216,6 +216,12 @@ const CourseDetail = () => {
             {course.description}
           </p>
 
+          {course.subtitle && (
+            <p style={{ color: 'var(--text-secondary)', fontWeight: 700, marginBottom: '18px' }}>
+              {course.subtitle}
+            </p>
+          )}
+
           {/* Details Grid */}
           <div style={{
             display: 'grid',
@@ -233,7 +239,15 @@ const CourseDetail = () => {
               { label: 'Deadline', value: new Date(course.applicationDeadline).toLocaleDateString() },
               { label: 'Slots Available', value: `${course.totalSlots - course.filledSlots} of ${course.totalSlots}` },
               { label: 'Target Audience', value: course.targetAudience.replace('_', ' ') },
-              { label: 'Gender', value: course.gender }
+              { label: 'Gender', value: course.gender },
+              ...(course.estimatedDuration?.value
+                ? [{ label: 'Estimated Duration', value: `${course.estimatedDuration.value} ${course.estimatedDuration.unit}` }]
+                : []),
+              ...(course.difficultyLevel
+                ? [{ label: 'Difficulty', value: course.difficultyLevel.replace('_', ' ') }]
+                : []),
+              ...(course.language ? [{ label: 'Language', value: course.language }] : []),
+              { label: 'Certificate', value: course.certificateAvailable ? 'Available' : 'Not specified' }
             ].map((item, i) => (
               <div key={i}>
                 <p style={{
@@ -256,6 +270,30 @@ const CourseDetail = () => {
               </div>
             ))}
           </div>
+
+          {course.learningObjectives?.length > 0 && (
+            <section style={{ borderBottom: '1px solid var(--border-color)', padding: '16px 0' }}>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 800, marginBottom: '8px' }}>Learning objectives</h2>
+              <ul style={{ paddingLeft: '20px', color: 'var(--text-secondary)' }}>
+                {course.learningObjectives.map((objective, index) => <li key={`${objective}-${index}`}>{objective}</li>)}
+              </ul>
+            </section>
+          )}
+          {course.prerequisites?.length > 0 && (
+            <section style={{ borderBottom: '1px solid var(--border-color)', padding: '16px 0' }}>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 800, marginBottom: '8px' }}>Prerequisites</h2>
+              <ul style={{ paddingLeft: '20px', color: 'var(--text-secondary)' }}>
+                {course.prerequisites.map((prerequisite, index) => <li key={`${prerequisite}-${index}`}>{prerequisite}</li>)}
+              </ul>
+            </section>
+          )}
+          {course.instructorInformation?.name && (
+            <section style={{ borderBottom: '1px solid var(--border-color)', padding: '16px 0' }}>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 800, marginBottom: '8px' }}>Instructor</h2>
+              <p>{course.instructorInformation.name}{course.instructorInformation.title ? `, ${course.instructorInformation.title}` : ''}</p>
+              {course.instructorInformation.bio && <p>{course.instructorInformation.bio}</p>}
+            </section>
+          )}
 
           {Array.isArray(course.curriculum) && course.curriculum.length > 0 && (
             <section style={{ borderBottom: '1px solid var(--border-color)', padding: '16px 0' }} aria-label="Course curriculum preview">
@@ -330,7 +368,7 @@ const CourseDetail = () => {
                   whiteSpace: 'nowrap'
                 }}
               >
-                Upload Documents →
+                Upload Documents
               </a>
             </div>
           )}

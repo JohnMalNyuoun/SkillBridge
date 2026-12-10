@@ -1,5 +1,15 @@
 import api from './api';
 
+export const getPublicCourses = async (params) => {
+  const response = await api.get('/public/courses', { params });
+  return response.data;
+};
+
+export const getPublicCourse = async (id) => {
+  const response = await api.get(`/public/courses/${id}`);
+  return response.data;
+};
+
 export const getAllCourses = async (params) => {
   const response = await api.get('/youth/courses', { params });
   return response.data;
@@ -17,6 +27,77 @@ export const getCourseClassroom = async (courseId) => {
 
 export const completeCourseLesson = async (courseId, lessonId) => {
   const response = await api.put(`/youth/courses/${courseId}/progress/lessons/${lessonId}`);
+  return response.data;
+};
+
+export const saveCurrentCourseLesson = async (courseId, lessonId) => {
+  const response = await api.put(
+    `/youth/courses/${courseId}/progress/current-lesson/${lessonId}`
+  );
+  return response.data;
+};
+
+export const getCourseMediaDownload = async (courseId, assetKey, audience = 'youth') => {
+  const prefix = audience === 'organisation' ? '/org' : '/youth';
+  const response = await api.get(`${prefix}/courses/${courseId}/media/download`, {
+    params: { assetKey }
+  });
+  return response.data;
+};
+
+export const uploadCourseMedia = async (courseId, file) => {
+  const prepared = await api.post(`/org/courses/${courseId}/media/uploads`, {
+    fileName: file.name,
+    mimeType: file.type,
+    sizeBytes: file.size
+  });
+  const upload = prepared.data?.data;
+  if (!upload?.url || !upload?.key || !upload?.fields) {
+    throw new Error('The API did not return valid course media upload details.');
+  }
+  const formData = new FormData();
+  Object.entries(upload?.fields || {}).forEach(([key, value]) => formData.append(key, value));
+  formData.append('file', file);
+
+  const uploadResponse = await fetch(upload.url, { method: 'POST', body: formData });
+  if (!uploadResponse.ok) {
+    throw new Error(`The media file could not be uploaded to storage (HTTP ${uploadResponse.status}).`);
+  }
+
+  const completed = await api.post(`/org/courses/${courseId}/media/complete`, {
+    key: upload.key,
+    fileName: upload.fileName,
+    mimeType: upload.mimeType,
+    sizeBytes: upload.sizeBytes
+  });
+  return completed.data?.data;
+};
+
+export const deleteCourseMedia = async (courseId, assetKey) => {
+  const response = await api.delete(`/org/courses/${courseId}/media`, {
+    data: { assetKey }
+  });
+  return response.data;
+};
+
+export const submitCourseAssessment = async (courseId, lessonId, blockId, answers) => {
+  const response = await api.post(
+    `/youth/courses/${courseId}/assessments/${lessonId}/${blockId}/submissions`,
+    { answers }
+  );
+  return response.data;
+};
+
+export const getAssessmentSubmissions = async (courseId) => {
+  const response = await api.get(`/org/courses/${courseId}/assessments/submissions`);
+  return response.data;
+};
+
+export const gradeAssessmentSubmission = async (courseId, submissionId, data) => {
+  const response = await api.patch(
+    `/org/courses/${courseId}/assessments/submissions/${submissionId}/grade`,
+    data
+  );
   return response.data;
 };
 

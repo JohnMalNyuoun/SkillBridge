@@ -42,6 +42,19 @@ test("applicant rows show compact friend-request styling and review actions", as
               },
             ],
           },
+          {
+            _id: "application-2",
+            status: "shortlisted",
+            createdAt: "2026-10-12T00:00:00.000Z",
+            youth: {
+              _id: "youth-2",
+              fullName: "Joseph Applicant",
+              email: "joseph@example.org",
+              communityType: "refugee",
+            },
+            course: { title: "Business Basics" },
+            answers: [],
+          },
         ],
       }),
     });
@@ -56,17 +69,21 @@ test("applicant rows show compact friend-request styling and review actions", as
 
   await page.goto("/org/applications");
 
-  const applicantRow = page.getByTestId("application-row");
+  const applicantRow = page.getByTestId("application-row").filter({
+    hasText: "Amina Applicant",
+  });
   await expect(page.getByRole("heading", { name: "Amina Applicant" })).toBeVisible();
-  await expect(page.getByText("Digital Skills Course")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Digital Skills Course" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Business Basics" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Joseph Applicant" })).toBeVisible();
   await expect(applicantRow).toHaveCSS("border-radius", "0px");
   await expect(applicantRow.locator(".fh-badge-submitted")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Shortlist" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reject" })).toBeVisible();
+  await expect(applicantRow.getByRole("button", { name: "Shortlist" })).toBeVisible();
+  await expect(applicantRow.getByRole("button", { name: "Reject" })).toBeVisible();
 
-  await page.getByText("Review application answers (1)").click();
+  await applicantRow.getByText("Review application answers (1)").click();
   await expect(page.getByText("To learn new skills.")).toBeVisible();
-  await page.getByRole("button", { name: "Shortlist" }).click();
+  await applicantRow.getByRole("button", { name: "Shortlist" }).click();
   await expect(
     page.getByRole("heading", { name: "Shortlist Amina Applicant" }),
   ).toBeVisible();

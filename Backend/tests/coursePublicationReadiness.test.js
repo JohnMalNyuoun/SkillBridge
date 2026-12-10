@@ -62,7 +62,7 @@ test('publication readiness rejects missing curriculum and invalid dates', () =>
   assert.ok(readiness.issues.some((issue) => issue.section === 'Schedule'));
 });
 
-test('online lessons require a video or learning resource', () => {
+test('publication readiness accepts written-only online lesson content', () => {
   const readiness = buildPublicationReadiness({
     title: 'Online Course',
     description: 'An online learning programme.',
@@ -85,15 +85,23 @@ test('online lessons require a video or learning resource', () => {
         id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
         order: 0,
         title: 'Lesson one',
-        description: 'Lesson description',
         videoUrl: '',
-        resources: []
+        resources: [],
+        contentBlocks: [{
+          type: 'text',
+          content: {
+            document: {
+              type: 'doc',
+              content: [{
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'Read the lesson notes.' }]
+              }]
+            }
+          }
+        }]
       }]
     }]
   });
 
-  assert.equal(readiness.ready, false);
-  assert.ok(readiness.issues.some((issue) => (
-    issue.section === 'Curriculum' && /video URL or learning resource/i.test(issue.message)
-  )));
+  assert.equal(readiness.ready, true);
 });

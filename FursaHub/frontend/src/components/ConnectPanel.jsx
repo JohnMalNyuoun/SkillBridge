@@ -76,7 +76,7 @@ export default function ConnectPanel() {
               >
                 <span className="material-symbols-outlined text-[28px]">grid_view</span>
                 <span className="font-bold">See all {isOrgs ? 'organizations' : 'people'}</span>
-                <span className="text-label-sm">+{overflow} more →</span>
+                <span className="text-label-sm">+{overflow} more</span>
               </button>
             )}
           </div>
@@ -88,7 +88,6 @@ export default function ConnectPanel() {
               style={{ color: PRIMARY }}
             >
               See all {list.length} {isOrgs ? 'organizations' : 'people'}
-              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
             </button>
           </div>
         </>

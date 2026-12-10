@@ -55,6 +55,22 @@ test('legacy Course documents remain valid without curriculum', async () => {
   assert.equal(course.curriculum, undefined);
 });
 
+test('draft Course documents allow incomplete metadata and visibility is constrained', async () => {
+  const draft = new Course({
+    organisation: new mongoose.Types.ObjectId(),
+    status: 'draft'
+  });
+  await draft.validate();
+  assert.equal(draft.title, undefined);
+  assert.equal(draft.visibility, 'public');
+
+  const invalidVisibility = new Course(makeCourse({ visibility: 'secret' }));
+  await assert.rejects(
+    invalidVisibility.validate(),
+    (validationError) => validationError instanceof mongoose.Error.ValidationError
+  );
+});
+
 test('Course accepts curriculum with generated stable identifiers and ordered lessons', async () => {
   const curriculum = makeCurriculum(2, 2);
   curriculum[0].lessons[0].videoUrl = 'https://videos.example.org/lesson.mp4';
@@ -118,34 +134,37 @@ test('Course rejects non-HTTPS video and learning-resource URLs', async () => {
   assert.ok((await assertInvalid(Course, makeCourse({ curriculum: insecureResource }))).errors['curriculum.0.lessons.0.resources.0.url']);
 });
 
-test('Course enforces curriculum, lesson, and resource count limits', async () => {
-  assert.ok((await assertInvalid(Course, makeCourse({
-    curriculum: makeCurriculum(31, 0)
-  }))).errors.curriculum);
-  assert.ok((await assertInvalid(Course, makeCourse({
-    curriculum: makeCurriculum(1, 51)
-  }))).errors['curriculum.0.lessons']);
-  assert.ok((await assertInvalid(Course, makeCourse({
-    curriculum: makeCurriculum(11, 46)
-  }))).errors.curriculum);
-
-  const tooManyResources = makeCurriculum();
-  tooManyResources[0].lessons[0].resources = Array.from({ length: 11 }, (_, index) => ({
+test('Course supports expanded curriculum and resource counts within the serialized limit', async () => {
+  const manySections = makeCurriculum(31, 0);
+  const manyLessons = makeCurriculum(1, 51);
+  const manyResources = makeCurriculum();
+  manyResources[0].lessons[0].resources = Array.from({ length: 11 }, (_, index) => ({
     title: `Resource ${index + 1}`,
     url: `https://resources.example.org/${index + 1}`
   }));
-  assert.ok((await assertInvalid(Course, makeCourse({ curriculum: tooManyResources }))).errors['curriculum.0.lessons.0.resources']);
+  await new Course(makeCourse({ curriculum: manySections })).validate();
+  await new Course(makeCourse({ curriculum: manyLessons })).validate();
+  await new Course(makeCourse({ curriculum: manyResources })).validate();
+});
 
-  const tooManyTotalResources = makeCurriculum(21, 5);
-  tooManyTotalResources.forEach((section) => {
-    section.lessons.forEach((lesson) => {
-      lesson.resources = Array.from({ length: 10 }, (_, index) => ({
-        title: `Resource ${index + 1}`,
-        url: `https://resources.example.org/${section.order}-${lesson.order}-${index}`
-      }));
-    });
-  });
-  assert.ok((await assertInvalid(Course, makeCourse({ curriculum: tooManyTotalResources }))).errors.curriculum);
+test('Course still enforces the serialized curriculum size limit', async () => {
+  const contentBlocks = Array.from({ length: 530 }, (_, order) => ({
+    order,
+    version: 1,
+    type: 'text',
+    content: {
+      document: {
+        type: 'doc',
+        content: [{
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'x'.repeat(20000) }]
+        }]
+      }
+    }
+  }));
+  const curriculum = makeCurriculum();
+  curriculum[0].lessons[0].contentBlocks = contentBlocks;
+  assert.ok((await assertInvalid(Course, makeCourse({ curriculum }))).errors.curriculum);
 });
 
 test('legacy Application documents remain valid without learning progress', async () => {
@@ -163,12 +182,15 @@ test('legacy Application documents remain valid without learning progress', asyn
 test('Application accepts lesson completion records without changing existing statuses', async () => {
   const lessonId = new mongoose.Types.ObjectId().toString();
   const completedAt = new Date('2026-03-01T12:00:00.000Z');
+  const lastAccessedAt = new Date('2026-03-01T12:03:00.000Z');
   const updatedAt = new Date('2026-03-01T12:05:00.000Z');
   const application = new Application(makeApplication({
     status: 'accepted',
     completionStatus: 'enrolled',
     learningProgress: {
       completedLessons: [{ lessonId, completedAt }],
+      currentLessonId: lessonId,
+      lastAccessedAt,
       updatedAt
     }
   }));
@@ -176,6 +198,8 @@ test('Application accepts lesson completion records without changing existing st
   await application.validate();
   assert.equal(application.learningProgress.completedLessons[0].lessonId, lessonId);
   assert.equal(application.learningProgress.completedLessons[0].completedAt.toISOString(), completedAt.toISOString());
+  assert.equal(application.learningProgress.currentLessonId, lessonId);
+  assert.equal(application.learningProgress.lastAccessedAt.toISOString(), lastAccessedAt.toISOString());
   assert.equal(application.learningProgress.updatedAt.toISOString(), updatedAt.toISOString());
   assert.equal(application.status, 'accepted');
   assert.equal(application.completionStatus, 'enrolled');
@@ -185,6 +209,28 @@ test('Application accepts lesson completion records without changing existing st
   }));
   await progressWithDefaultTimestamp.validate();
   assert.ok(progressWithDefaultTimestamp.learningProgress.updatedAt instanceof Date);
+});
+
+test('Application stores assessment submissions and grading results', async () => {
+  const lessonId = new mongoose.Types.ObjectId().toString();
+  const blockId = new mongoose.Types.ObjectId().toString();
+  const questionId = new mongoose.Types.ObjectId().toString();
+  const application = new Application(makeApplication({
+    status: 'accepted',
+    assessmentSubmissions: [{
+      lessonId,
+      blockId,
+      answers: [{ questionId, answer: 'Option B' }],
+      status: 'graded',
+      score: 75,
+      feedback: 'Good work.'
+    }]
+  }));
+
+  await application.validate();
+  assert.match(application.assessmentSubmissions[0].id, /^[a-f\d]{24}$/i);
+  assert.equal(application.assessmentSubmissions[0].status, 'graded');
+  assert.equal(application.assessmentSubmissions[0].score, 75);
 });
 
 test('Application rejects malformed or duplicate completed lesson identifiers', async () => {

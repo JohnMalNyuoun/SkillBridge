@@ -123,7 +123,7 @@ const Impact = () => {
       {/* Header */}
       <div
         style={{
-          background: "linear-gradient(135deg, var(--bg-base) 0%, var(--fb-blue) 100%)",
+          background: "var(--bg-section-alt)",
           padding: "32px 20px 36px",
         }}
       >
@@ -190,13 +190,16 @@ const Impact = () => {
             >
               {[
                 {
-                  label: "Total Youth Reached",
-                  value: stats.applications.total,
+                  label: "Unique Youth Reached",
+                  value: stats.beneficiaries?.reached ?? "—",
                 },
-                { label: "Accepted", value: stats.applications.accepted },
-                { label: "Completed", value: stats.applications.completed },
+                { label: "Accepted Enrollments", value: stats.applications.accepted },
+                { label: "Completed Enrollments", value: stats.applications.completed },
                 { label: "Dropped Out", value: stats.applications.droppedOut },
-                { label: "Completion Rate", value: `${stats.completionRate}%` },
+                {
+                  label: "Enrollment Completion Rate",
+                  value: stats.completionRate === null ? "Not available" : `${stats.completionRate}%`,
+                },
                 {
                   label: "Outcome Reports",
                   value: stats.applications.outcomeSubmitted,
@@ -269,12 +272,12 @@ const Impact = () => {
                   {
                     label: "Refugee Youth",
                     value: stats.demographics.refugee,
-                    total: stats.applications.total,
+                    total: stats.beneficiaries?.reached || 0,
                   },
                   {
                     label: "Host Community",
                     value: stats.demographics.hostCommunity,
-                    total: stats.applications.total,
+                    total: stats.beneficiaries?.reached || 0,
                   },
                 ].map((item, i) => (
                   <div key={i} style={{ marginBottom: "16px" }}>
@@ -352,12 +355,12 @@ const Impact = () => {
                   {
                     label: "Female",
                     value: stats.demographics.female,
-                    total: stats.applications.total,
+                    total: stats.beneficiaries?.reached || 0,
                   },
                   {
                     label: "Male",
                     value: stats.demographics.male,
-                    total: stats.applications.total,
+                    total: stats.beneficiaries?.reached || 0,
                   },
                 ].map((item, i) => (
                   <div key={i} style={{ marginBottom: "16px" }}>

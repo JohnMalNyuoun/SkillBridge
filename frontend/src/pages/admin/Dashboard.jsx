@@ -112,7 +112,7 @@ const Dashboard = () => {
 
       {/* Header */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-base) 0%, var(--workspace-accent-soft) 100%)',
+        background: 'var(--bg-base)',
         padding: '32px 20px 36px'
       }}>
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>
@@ -276,8 +276,8 @@ const TOKENS = {
 };
 
 const TREND_GLYPH = {
-  up: { icon: '↑', color: TOKENS.success, label: 'Increasing' },
-  down: { icon: '↓', color: TOKENS.danger, label: 'Declining' },
+  up: { icon: 'Up', color: TOKENS.success, label: 'Increasing' },
+  down: { icon: 'Down', color: TOKENS.danger, label: 'Declining' },
   steady: { icon: '–', color: TOKENS.textDim, label: 'Steady' }
 };
 

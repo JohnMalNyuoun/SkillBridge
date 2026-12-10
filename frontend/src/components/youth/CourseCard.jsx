@@ -56,7 +56,7 @@ const CourseCard = ({ course }) => {
             height: '180px',
             margin: '-20px -20px 16px',
             borderBottom: '1px solid var(--border-color)',
-            background: 'linear-gradient(135deg, var(--bg-section-alt) 0%, var(--bg-card) 100%)',
+            background: 'var(--bg-section-alt)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

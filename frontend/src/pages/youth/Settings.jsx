@@ -117,7 +117,7 @@ const YouthSettings = () => {
               padding: 0
             }}
           >
-            ← Back to Home
+            Back to Home
           </button>
         </div>
       </div>
@@ -154,7 +154,7 @@ const YouthSettings = () => {
               <p style={{ color: 'var(--text-primary)', fontSize: '1.08rem', fontWeight: 800, marginBottom: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {profile?.fullName || 'Your Name'}
               </p>
-              <p style={{ color: 'var(--fb-blue)', fontSize: '0.78rem', fontWeight: 700, marginTop: '2px' }}>View profile →</p>
+              <p style={{ color: 'var(--fb-blue)', fontSize: '0.78rem', fontWeight: 700, marginTop: '2px' }}>View profile</p>
             </div>
           </div>
         </Link>
@@ -191,7 +191,7 @@ const YouthSettings = () => {
                 </h2>
               </div>
               <span style={{ color: 'var(--fb-blue)', fontSize: '0.86rem', fontWeight: 800, whiteSpace: 'nowrap' }}>
-                Open →
+                Open
               </span>
             </div>
           </Link>
@@ -249,7 +249,7 @@ const YouthSettings = () => {
                 Quick Access
               </h2>
               <span style={{ color: 'var(--fb-blue)', fontSize: '0.86rem', fontWeight: 800, whiteSpace: 'nowrap' }}>
-                Open →
+                Open
               </span>
             </div>
           </Link>

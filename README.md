@@ -31,7 +31,7 @@ SkillBridge is a platform that connects young people with courses and opportunit
 - Backend: Node.js, Express
 - Database: MongoDB with Mongoose
 - Authentication: JSON Web Tokens (JWT)
-- Media uploads: MongoDB GridFS
+- Media uploads: MongoDB GridFS for existing images; private S3-compatible storage for course learning assets
 - Email: Nodemailer
 - Analytics: PostHog
 
@@ -109,6 +109,8 @@ POSTHOG_PROJECT_ID=your_project_id
 POSTHOG_PERSONAL_API_KEY=your_personal_api_key
 
 Profile photos, organisation logos, course covers, and announcement images are stored in MongoDB GridFS. They are served from `/api/images/:id`. Existing image URLs remain unchanged and are not migrated automatically.
+
+Course lesson files (PDFs, images, and MP4/WebM video) use private S3-compatible storage and short-lived signed upload/download URLs. Configure the backend with `COURSE_MEDIA_S3_BUCKET` and `COURSE_MEDIA_S3_REGION`; set `COURSE_MEDIA_S3_ENDPOINT` for providers with a custom endpoint. Credentials may use the AWS default credential chain, or the paired `COURSE_MEDIA_S3_ACCESS_KEY_ID` and `COURSE_MEDIA_S3_SECRET_ACCESS_KEY` variables. Do not commit credentials. Keep public bucket access disabled, allow browser `POST` requests only from the SkillBridge website origins in bucket CORS, and configure a lifecycle rule to expire objects under the `course-media-staging/` prefix after 24 hours. Uploaded files are limited to 25 MB for PDF, 15 MB for images, and 100 MB for video. Course content still uses the existing `/api` route prefix.
 
 ## Website updates and Android sessions
 

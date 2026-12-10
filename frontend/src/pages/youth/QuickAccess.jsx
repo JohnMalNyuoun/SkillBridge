@@ -35,7 +35,7 @@ const YouthQuickAccess = () => {
             padding: 0
           }}
         >
-          ← Back
+          Back
         </button>
       </div>
 
@@ -46,12 +46,12 @@ const YouthQuickAccess = () => {
 
         <Link to="/preferences" style={linkStyle}>
           <span style={{ fontWeight: 800, fontSize: '0.95rem' }}>Interests</span>
-          <span style={{ color: 'var(--fb-blue)', fontWeight: 800 }}>Open →</span>
+          <span style={{ color: 'var(--fb-blue)', fontWeight: 800 }}>Open</span>
         </Link>
 
         <Link to="/applications" style={linkStyle}>
           <span style={{ fontWeight: 800, fontSize: '0.95rem' }}>Applications</span>
-          <span style={{ color: 'var(--fb-blue)', fontWeight: 800 }}>Open →</span>
+          <span style={{ color: 'var(--fb-blue)', fontWeight: 800 }}>Open</span>
         </Link>
       </div>
     </div>

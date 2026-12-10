@@ -34,7 +34,7 @@ const OrgReinstate = () => {
   return (
     <div style={{
       minHeight: '100vh',
-      background: 'linear-gradient(160deg, var(--bg-base) 0%, var(--fb-blue-subtle) 100%)',
+      background: 'var(--bg-base)',
       display: 'flex',
       alignItems: 'flex-start',
       justifyContent: 'center',

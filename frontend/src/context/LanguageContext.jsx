@@ -1,11 +1,25 @@
-import React, { createContext, useState, useEffect } from 'react';
+import { useState } from 'react';
 import { setHtmlDirection } from '../i18n/i18n';
+import { LanguageContext } from './LanguageContextValue';
 
-export const LanguageContext = createContext();
+const getInitialLanguage = () => {
+  if (typeof window === 'undefined') return 'en';
+  const role = window.localStorage.getItem('fh_user_role');
+  const key = role === 'organisation'
+    ? 'fh_language_org'
+    : role === 'admin'
+      ? 'fh_language_admin'
+      : 'fh_language_youth';
+  const savedLanguage = window.sessionStorage.getItem(key)
+    || window.localStorage.getItem(key)
+    || 'en';
+  setHtmlDirection(savedLanguage);
+  return savedLanguage;
+};
 
 export const LanguageProvider = ({ children }) => {
-  const [language, setLanguageState] = useState('en');
-  const [isLoading, setIsLoading] = useState(true);
+  const [language, setLanguageState] = useState(getInitialLanguage);
+  const [isLoading] = useState(false);
 
   const getLanguageStorageKey = () => {
     const role = localStorage.getItem('fh_user_role');
@@ -13,16 +27,6 @@ export const LanguageProvider = ({ children }) => {
     if (role === 'admin') return 'fh_language_admin';
     return 'fh_language_youth';
   };
-
-  // Load user's language preference from sessionStorage on mount
-  useEffect(() => {
-    const key = getLanguageStorageKey();
-    const savedLanguage = sessionStorage.getItem(key) || localStorage.getItem(key) || 'en';
-    
-    setLanguageState(savedLanguage);
-    setHtmlDirection(savedLanguage);
-    setIsLoading(false);
-  }, []);
 
   const setLanguage = (lang) => {
     setLanguageState(lang);

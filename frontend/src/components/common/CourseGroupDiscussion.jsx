@@ -353,7 +353,7 @@ const CourseGroupDiscussion = ({
   }, [chatData?.chat?._id, courseId, token, sharedSocket, currentUserId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView();
   }, [messages]);
 
   const handleCreateChat = async () => {

@@ -1,9 +1,34 @@
-import { useState } from 'react';
 import PublicSiteLayout from '../components/PublicSiteLayout';
-import { previewContactRequest } from '../mocks/publicPreviewAdapter';
 import './publicPages.css';
 
 const pageContent = {
+  '/learning-formats': {
+    eyebrow: 'Learning formats',
+    title: 'Choose a format that fits your world.',
+    intro:
+      'SkillBridge is designed to support free learning through online study, physical classrooms and hybrid programs.',
+    sectionEyebrow: 'Formats',
+    sectionTitle: 'One platform, different ways to learn',
+    sectionDescription:
+      'Course owners define the format and schedule for each approved learning opportunity.',
+    formats: [
+      {
+        title: 'Learn online',
+        description:
+          'Study through lessons, videos and digital learning resources on an internet-connected device.'
+      },
+      {
+        title: 'Attend a classroom',
+        description:
+          'Join physical sessions, follow a schedule and participate in instructor-led activities.'
+      },
+      {
+        title: 'Join a hybrid program',
+        description:
+          'Combine flexible online lessons with scheduled in-person or live learning sessions.'
+      }
+    ]
+  },
   '/about': {
     eyebrow: 'About SkillBridge',
     title: 'Connecting youth with learning opportunities',
@@ -19,7 +44,7 @@ const pageContent = {
       ['How do I apply for a course?', 'Sign in with your youth account, browse available courses, open a listing and submit the application questions before the deadline.'],
       ['When can I open a classroom?', 'Classroom access is available to a learner with an accepted application for that course.'],
       ['Can I withdraw an accepted application?', 'The current application workflow does not allow an accepted application to be withdrawn.'],
-      ['Are attendance and certificates live?', 'Those learning features do not yet have connected backend services in this application. The preview pages are clearly marked.']
+      ['Are attendance and certificates live?', 'Accepted learners can view attendance for course sessions and certificates issued to their account. Assessment delivery is not yet connected.']
     ]
   },
   '/privacy': {
@@ -27,7 +52,7 @@ const pageContent = {
     title: 'Privacy policy publication pending',
     paragraphs: [
       'An approved privacy policy has not been published in this frontend. This notice is not a privacy policy and should not be treated as legal advice.',
-      'Do not submit sensitive information through preview-only forms. Existing account and application flows continue to use the current SkillBridge services.'
+      'Existing account and application flows continue to use the current SkillBridge services. The public contact form does not send or store messages.'
     ]
   },
   '/terms': {
@@ -40,45 +65,13 @@ const pageContent = {
   }
 };
 
-const ContactPreview = () => {
-  const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const previewSubmit = async (event) => {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      const result = await previewContactRequest();
-      setNotice(result.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+const ContactUnavailable = () => {
   return (
     <section className="public-info-card">
       <h2>Contact SkillBridge</h2>
-      <p className="preview-notice">
-        Contact delivery is not connected yet. This preview will not send or store a message.
+      <p role="note">
+        Direct contact delivery is not configured yet. This page does not send or store messages.
       </p>
-      <form className="public-contact-form" onSubmit={previewSubmit}>
-        <label>
-          Your name
-          <input autoComplete="name" required maxLength={120} />
-        </label>
-        <label>
-          Email address
-          <input autoComplete="email" required type="email" maxLength={254} />
-        </label>
-        <label>
-          Message
-          <textarea required rows={5} maxLength={2000} />
-        </label>
-        <button className="public-page__button" disabled={busy} type="submit">
-          {busy ? 'Preparing preview…' : 'Preview contact request (not sent)'}
-        </button>
-        {notice && <p role="status">{notice}</p>}
-      </form>
     </section>
   );
 };
@@ -93,7 +86,7 @@ const PublicInfoPage = ({ page = 'about' }) => {
             <h1>Get in touch</h1>
             <p>Contact details and message delivery are not configured in this public frontend yet.</p>
           </header>
-          <ContactPreview />
+          <ContactUnavailable />
         </main>
       </PublicSiteLayout>
     );
@@ -102,10 +95,13 @@ const PublicInfoPage = ({ page = 'about' }) => {
   const content = pageContent[`/${page}`] || pageContent['/about'];
   return (
     <PublicSiteLayout>
-      <main className="public-page public-page--narrow">
+      <main
+        className={`public-page public-page--narrow${page === 'learning-formats' ? ' public-page--learning-formats' : ''}`}
+      >
         <header className="public-page__heading">
           <p className="public-page__eyebrow">{content.eyebrow}</p>
           <h1>{content.title}</h1>
+          {content.intro && <p>{content.intro}</p>}
         </header>
         {content.paragraphs && (
           <section className="public-info-card">
@@ -120,6 +116,23 @@ const PublicInfoPage = ({ page = 'about' }) => {
                 <p>{answer}</p>
               </details>
             ))}
+          </section>
+        )}
+        {content.formats && (
+          <section className="public-format-section" aria-labelledby="learning-format-heading">
+            <header className="public-format-section__heading">
+              <p className="public-page__eyebrow">{content.sectionEyebrow}</p>
+              <h2 id="learning-format-heading">{content.sectionTitle}</h2>
+              <p>{content.sectionDescription}</p>
+            </header>
+            <div className="public-format-grid">
+              {content.formats.map((format) => (
+                <article className="public-info-card public-format-card" key={format.title}>
+                  <h3>{format.title}</h3>
+                  <p>{format.description}</p>
+                </article>
+              ))}
+            </div>
           </section>
         )}
       </main>

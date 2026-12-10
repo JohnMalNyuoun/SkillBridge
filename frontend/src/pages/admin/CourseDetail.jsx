@@ -48,7 +48,7 @@ const AdminCourseDetail = () => {
               marginBottom: '8px'
             }}
           >
-            ← Back to Courses
+            Back to Courses
           </button>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '4px' }}>
             Course Details

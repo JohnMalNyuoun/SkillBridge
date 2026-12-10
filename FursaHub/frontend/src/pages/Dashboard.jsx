@@ -161,7 +161,7 @@ export default function Dashboard() {
           {GALLERY.map((g) => (
             <div key={g.title} className="aspect-video rounded-lg bg-surface-container-high overflow-hidden relative group cursor-pointer">
               <img src={g.img} alt={g.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-md">
+              <div className="absolute inset-0 bg-black/50 flex items-end p-md">
                 <span className="text-white text-label-sm">{g.title}</span>
               </div>
             </div>

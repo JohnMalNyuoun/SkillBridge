@@ -16,7 +16,7 @@ const {
 } = require('../../controllers/certificates');
 const { protect } = require('../../middleware/auth');
 const { isOrgAdmin } = require('../../middleware/isOrgAdmin');
-const { uploadLogo } = require('../../middleware/upload');
+const { uploadLogo, validateUploadedImage } = require('../../middleware/upload');
 
 router.use(protect, isOrgAdmin);
 
@@ -25,7 +25,7 @@ router.post('/templates', createTemplate);
 router.put('/templates/:id', updateTemplate);
 router.post('/templates/:id/duplicate', duplicateTemplate);
 router.put('/templates/:id/archive', archiveTemplate);
-router.post('/templates/:id/image/:kind', uploadLogo.single('image'), uploadTemplateImage);
+router.post('/templates/:id/image/:kind', uploadLogo.single('image'), validateUploadedImage, uploadTemplateImage);
 router.get('/courses/:courseId/eligibility', getEligibility);
 router.get('/', listOrganisationCertificates);
 router.post('/issue', issueCertificate);

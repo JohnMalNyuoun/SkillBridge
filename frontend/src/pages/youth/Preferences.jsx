@@ -74,7 +74,7 @@ const Preferences = () => {
               marginBottom: '8px'
             }}
           >
-            ← Back
+            Back
           </button>
 
           <h1 style={{

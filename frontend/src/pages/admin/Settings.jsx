@@ -202,7 +202,7 @@ const AdminSettings = () => {
               marginBottom: '6px'
             }}
           >
-            ← Back to Dashboard
+            Back to Dashboard
           </button>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '6px' }}>
             Settings

@@ -260,26 +260,75 @@ const recordAttendanceManually = async (req, res) => {
   }
 };
 
+const loadLearnerLessonProgress = async (req, res) => {
+  const { courseId, lessonId } = req.params;
+  if (!isValidId(courseId) || !isValidId(lessonId)) {
+    error(res, 400, 'Invalid course or lesson ID');
+    return null;
+  }
+  const application = await Application.findOne({
+    youth: req.user.id,
+    course: courseId,
+    status: 'accepted'
+  });
+  if (!application) {
+    error(res, 403, 'Accepted course application required');
+    return null;
+  }
+  const course = await Course.findById(courseId).select('curriculum');
+  if (!course) {
+    error(res, 404, 'Course not found');
+    return null;
+  }
+  const lessonExists = (course.curriculum || []).some((section) => (
+    (section.lessons || []).some((lesson) => String(lesson.id) === lessonId)
+  ));
+  if (!lessonExists) {
+    error(res, 404, 'Lesson not found in this course');
+    return null;
+  }
+  return { application, course };
+};
+
+const updateCurrentLesson = async (req, res) => {
+  try {
+    const result = await loadLearnerLessonProgress(req, res);
+    if (!result) return;
+    const { application } = result;
+    const now = new Date();
+    application.learningProgress = application.learningProgress || { completedLessons: [] };
+    application.learningProgress.currentLessonId = req.params.lessonId;
+    application.learningProgress.lastAccessedAt = now;
+    application.learningProgress.updatedAt = now;
+    await application.save();
+    return success(res, 200, 'Current lesson saved.', {
+      currentLessonId: req.params.lessonId,
+      lastAccessedAt: now,
+      updatedAt: now
+    });
+  } catch (err) {
+    console.error('Unable to update current lesson:', err);
+    return error(res, 500, 'Unable to save the current lesson');
+  }
+};
+
 const completeLesson = async (req, res) => {
   try {
     const { courseId, lessonId } = req.params;
-    if (!isValidId(courseId) || !/^[a-f\d]{24}$/i.test(lessonId)) return error(res, 400, 'Invalid course or lesson ID');
-    const application = await Application.findOne({ youth: req.user.id, course: courseId, status: 'accepted' });
-    if (!application) return error(res, 403, 'Accepted course application required');
-    const course = await Course.findById(courseId).select('curriculum');
-    if (!course) return error(res, 404, 'Course not found');
-    const lessonExists = (course.curriculum || []).some((section) => (
-      (section.lessons || []).some((lesson) => String(lesson.id) === lessonId)
-    ));
-    if (!lessonExists) return error(res, 404, 'Lesson not found in this course');
+    const result = await loadLearnerLessonProgress(req, res);
+    if (!result) return;
+    const { application, course } = result;
 
     const existing = application.learningProgress?.completedLessons?.some((item) => item.lessonId === lessonId);
+    const now = new Date();
+    application.learningProgress = application.learningProgress || { completedLessons: [] };
     if (!existing) {
-      application.learningProgress = application.learningProgress || { completedLessons: [] };
       application.learningProgress.completedLessons.push({ lessonId, completedAt: new Date() });
-      application.learningProgress.updatedAt = new Date();
-      await application.save();
     }
+    application.learningProgress.currentLessonId = lessonId;
+    application.learningProgress.lastAccessedAt = now;
+    application.learningProgress.updatedAt = now;
+    await application.save();
 
     const totalLessons = (course.curriculum || []).reduce(
       (total, section) => total + (section.lessons?.length || 0),
@@ -294,6 +343,7 @@ const completeLesson = async (req, res) => {
       updatedAt: application.learningProgress?.updatedAt || null
     });
   } catch (err) {
+    console.error('Unable to update lesson progress:', err?.name || 'Unknown error');
     return error(res, 500, 'Unable to update lesson progress');
   }
 };
@@ -340,6 +390,7 @@ module.exports = {
   checkInAttendance,
   getAttendance,
   recordAttendanceManually,
+  updateCurrentLesson,
   completeLesson,
   getOrganisationProgress
 };

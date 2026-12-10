@@ -18,12 +18,74 @@ const authenticateAs = async (page, role, id = `test-${role}`) => {
   }, { userRole: role, userId: id });
 };
 
-test('public catalogue and information routes load as sample content', async ({ page }) => {
+test('public catalogue and information routes load published course API content', async ({ page }) => {
+  let requestedLevel = '';
+  await page.route('https://example.org/course-cover.svg', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#dcebe4"/></svg>'
+    });
+  });
+  await page.route('**/api/public/courses**', async (route) => {
+    requestedLevel = new URL(route.request().url()).searchParams.get('difficultyLevel') || '';
+    await respond(route, {
+      success: true,
+      data: {
+        courses: [{
+          _id: 'live-course',
+          title: 'Live Digital Skills',
+          description: 'A published course with a practical introduction to digital skills. Learners will work through guided examples, explore accessible tools, and practice key techniques that can be used in everyday work.',
+          category: 'technology',
+          difficultyLevel: 'beginner',
+          estimatedDuration: { value: 8, unit: 'weeks' },
+          deliveryMode: 'online',
+          location: 'Kakuma',
+          totalSlots: 20,
+          filledSlots: 3,
+          coverImage: 'https://example.org/course-cover.svg',
+          applicationDeadline: '2099-01-01T00:00:00.000Z',
+          organisation: { name: 'Community Organisation' }
+        }],
+        pagination: { page: 1, limit: 12, total: 1, pageCount: 1 }
+      }
+    });
+  });
   await page.goto('/catalogue');
 
-  await expect(page.getByRole('heading', { name: 'Course catalogue' })).toBeVisible();
-  await expect(page.getByText('Preview catalogue — sample data only.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'View example' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore Courses' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Live Digital Skills' })).toBeVisible();
+  await expect(page.locator('.published-course-rating__empty')).toBeVisible();
+  await expect(page.getByRole('link', { name: /view course/i }).first()).toBeVisible();
+
+  const grid = page.locator('.published-course-grid');
+  const courseCard = grid.locator('.published-course-card').first();
+  await expect(courseCard).toContainText('Beginner');
+  await expect(courseCard).toContainText('8 weeks');
+  await expect(courseCard.locator('.published-course-card__description')).toHaveCSS('-webkit-line-clamp', '3');
+  await expect(courseCard.locator('.published-course-card__cover img')).toHaveCSS('object-fit', 'contain');
+  const cardBody = courseCard.locator('.published-course-card__body');
+  for (const [width, columns] of [[1280, 3], [1100, 3], [800, 2], [400, 1]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => grid.evaluate((element) => (
+      getComputedStyle(element).gridTemplateColumns.split(' ').length
+    ))).toBe(columns);
+    await expect.poll(() => courseCard.evaluate((element) => {
+      const { width: cardWidth, height: cardHeight } = element.getBoundingClientRect();
+      return Math.abs(cardWidth - cardHeight);
+    })).toBeLessThan(2);
+    await expect.poll(() => cardBody.evaluate((element) => (
+      element.scrollHeight - element.clientHeight
+    ))).toBeLessThan(3);
+    if (width === 1280) {
+      await expect.poll(() => courseCard.evaluate((element) => (
+        element.getBoundingClientRect().width
+      ))).toBeGreaterThan(320);
+    }
+  }
+
+  await page.getByLabel('Course level').selectOption('beginner');
+  await expect.poll(() => requestedLevel).toBe('beginner');
 
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { name: 'Privacy policy publication pending' })).toBeVisible();
@@ -33,7 +95,7 @@ test('landing page avoids fabricated impact metrics and explains learning availa
   await page.goto('/');
 
   await expect(page.getByRole('heading', { name: 'Course content and opportunities, in one place' })).toBeVisible();
-  await expect(page.getByText(/class scheduling, attendance tracking, and hybrid-session coordination are not available/i)).toBeVisible();
+  await expect(page.getByText(/organisations can schedule physical, online, and hybrid sessions/i)).toBeVisible();
   await expect(page.getByText('1,247')).toHaveCount(0);
   await expect(page.getByText('87%')).toHaveCount(0);
 });

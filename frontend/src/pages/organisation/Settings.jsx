@@ -182,7 +182,7 @@ const OrgSettings = () => {
               marginBottom: '6px'
             }}
           >
-            ← Back to Dashboard
+            Back to Dashboard
           </button>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '6px' }}>
             Settings
@@ -204,7 +204,7 @@ const OrgSettings = () => {
                 {profile?.name || 'Organisation'}
               </p>
             </div>
-            <span style={{ color: 'var(--fb-blue)', fontSize: '0.86rem', fontWeight: 800 }}>Open →</span>
+            <span style={{ color: 'var(--fb-blue)', fontSize: '0.86rem', fontWeight: 800 }}>Open</span>
           </section>
         </Link>
 

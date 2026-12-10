@@ -1,0 +1,37 @@
+.social-placeholders {
+  display: grid;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.social-placeholders > strong {
+  font-size: 0.82rem;
+}
+
+.social-placeholders__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.social-placeholders__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  color: inherit;
+  padding: 6px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.social-placeholders__icon {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.landing-footer .social-placeholders {
+  color: var(--footer-text);
+}

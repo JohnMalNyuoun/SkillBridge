@@ -108,7 +108,13 @@ const getPublicOrganisationProfile = async (req, res) => {
 
     const courses = await Course.find({
       organisation: organisation._id,
-      status: { $in: ['published', 'closed', 'cancelled'] }
+      status: { $in: ['published', 'closed', 'cancelled'] },
+      $and: [{
+        $or: [
+          { visibility: 'public' },
+          { visibility: { $exists: false } }
+        ]
+      }]
     })
       .select('+coverImage title description status createdAt applicationDeadline category location deliveryMode filledSlots totalSlots')
       .sort({ createdAt: -1 })

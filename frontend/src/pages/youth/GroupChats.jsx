@@ -140,7 +140,7 @@ const GroupChats = () => {
                   </p>
                 </div>
                 <span style={{ color: 'var(--fb-blue)', fontWeight: 800, whiteSpace: 'nowrap' }}>
-                  Open chat →
+                  Open chat
                 </span>
               </Link>
               {course.activeCall && (

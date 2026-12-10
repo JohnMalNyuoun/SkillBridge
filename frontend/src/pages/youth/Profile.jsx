@@ -299,7 +299,6 @@ const YouthProfile = () => {
                   cursor: 'pointer'
                 }}
               >
-                <span aria-hidden="true" style={{ color: 'var(--fb-blue)', fontSize: '1rem', lineHeight: 1 }}>←</span>
                 <span>{profile?.fullName || 'Youth Profile'}</span>
               </button>
 

@@ -107,45 +107,41 @@ const getImpactDashboard = async (req, res) => {
       acceptedApplications,
       completedApplications,
       droppedApplications,
-      outcomeSubmissions
+      outcomeSubmissions,
+      acceptedBeneficiaryApplications
     ] = await Promise.all([
       Course.countDocuments({ organisation: orgId }),
       Course.countDocuments({ organisation: orgId, status: 'published' }),
       Course.countDocuments({ organisation: orgId, status: 'closed' }),
       Application.countDocuments({ organisation: orgId }),
       Application.countDocuments({ organisation: orgId, status: 'accepted' }),
-      Application.countDocuments({ organisation: orgId, completionStatus: 'completed' }),
-      Application.countDocuments({ organisation: orgId, completionStatus: 'dropped_out' }),
-      Application.countDocuments({ organisation: orgId, outcomeSubmitted: true })
+      Application.countDocuments({ organisation: orgId, status: 'accepted', completionStatus: 'completed' }),
+      Application.countDocuments({ organisation: orgId, status: 'accepted', completionStatus: 'dropped_out' }),
+      Application.countDocuments({ organisation: orgId, status: 'accepted', outcomeSubmitted: true }),
+      Application.find({ organisation: orgId, status: 'accepted' })
+        .select('youth')
+        .populate('youth', 'communityType gender')
+        .lean()
     ]);
 
-    // Community breakdown
-    const refugeeApps = await Application.countDocuments({
-      organisation: orgId
-    }).populate('youth');
-
-    const applications = await Application.find({ organisation: orgId })
-      .populate('youth', 'communityType gender');
-
-    const refugeeCount = applications.filter(
-      a => a.youth?.communityType === 'refugee'
-    ).length;
-
-    const hostCount = applications.filter(
-      a => a.youth?.communityType === 'host_community'
-    ).length;
-
-    const femaleCount = applications.filter(
-      a => a.youth?.gender === 'female'
-    ).length;
-
-    const maleCount = applications.filter(
-      a => a.youth?.gender === 'male'
-    ).length;
+    const beneficiaries = new Map();
+    for (const application of acceptedBeneficiaryApplications) {
+      if (application.youth?._id) {
+        beneficiaries.set(String(application.youth._id), {
+          communityType: application.youth.communityType,
+          gender: application.youth.gender
+        });
+      }
+    }
+    const beneficiaryRecords = [...beneficiaries.values()];
+    const refugeeCount = beneficiaryRecords.filter((youth) => youth.communityType === 'refugee').length;
+    const hostCount = beneficiaryRecords.filter((youth) => youth.communityType === 'host_community').length;
+    const femaleCount = beneficiaryRecords.filter((youth) => youth.gender === 'female').length;
+    const maleCount = beneficiaryRecords.filter((youth) => youth.gender === 'male').length;
 
     const completionRate = acceptedApplications > 0
       ? Math.round((completedApplications / acceptedApplications) * 100)
-      : 0;
+      : null;
 
     return success(res, 200, 'Impact dashboard fetched', {
       courses: {
@@ -159,6 +155,9 @@ const getImpactDashboard = async (req, res) => {
         completed: completedApplications,
         droppedOut: droppedApplications,
         outcomeSubmitted: outcomeSubmissions
+      },
+      beneficiaries: {
+        reached: beneficiaries.size
       },
       completionRate,
       demographics: {

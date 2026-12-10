@@ -77,11 +77,22 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
+  gap: 12px;
   max-width: 1160px;
   margin: 0 auto;
-  padding: 32px 20px 88px;
+  padding: 12px 20px 16px;
   border-top: 1px solid var(--border-color);
+}
+
+.public-site__footer-links {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.public-site__footer nav a {
+  padding: 4px 6px;
+  font-size: 0.82rem;
 }
 
 .public-site__footer strong {
@@ -107,6 +118,10 @@
     gap: 4px;
   }
 
+  .public-site__footer-links {
+    justify-items: start;
+  }
+
   .public-site__links a {
     padding: 7px 5px;
     font-size: 0.82rem;
@@ -115,5 +130,9 @@
   .public-site__footer nav {
     justify-content: flex-start;
     gap: 4px;
+  }
+
+  .public-site__footer nav a {
+    padding: 4px 5px;
   }
 }

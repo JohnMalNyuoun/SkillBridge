@@ -164,7 +164,7 @@ const YouthAccount = () => {
               padding: 0
             }}
           >
-            ← Back
+            Back
           </button>
         </div>
       </div>

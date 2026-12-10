@@ -31,7 +31,7 @@ await mkdir(distDirectory, { recursive: true });
 const robotsLines = ['User-agent: *', 'Allow: /'];
 let indexHtml = await readFile(indexPath, 'utf8');
 if (siteOrigin) {
-  const urls = ['/', '/updates']
+  const urls = ['/', '/catalogue', '/about', '/help', '/updates']
     .map((route) => `  <url><loc>${siteOrigin}${route}</loc></url>`)
     .join('\n');
   const sitemap = [

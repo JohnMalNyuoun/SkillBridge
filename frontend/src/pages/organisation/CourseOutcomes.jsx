@@ -47,7 +47,7 @@ const CourseOutcomes = () => {
             padding: 0,
           }}
         >
-          ← Back to Impact Dashboard
+          Back to Impact Dashboard
         </button>
 
         <h1

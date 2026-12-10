@@ -71,8 +71,8 @@ const OrgGroupChatList = () => {
                 </div>
                 <span style={{ color: 'var(--fb-blue)', fontWeight: 800, whiteSpace: 'nowrap' }}>
                   {course.groupChatId
-                    ? 'Open chat →'
-                    : canCreateChat ? 'Create chat →' : 'Not created yet'}
+                    ? 'Open chat'
+                    : canCreateChat ? 'Create chat' : 'Not created yet'}
                 </span>
               </article>
             </Link>
@@ -96,7 +96,7 @@ const OrgGroupChatRoom = ({ courseId }) => {
             to="/org/group-chats"
             style={{ color: 'var(--fb-blue)', fontSize: '0.9rem', fontWeight: 800, textDecoration: 'none' }}
           >
-            ← Back to group chats
+            Back to group chats
           </Link>
           <h1 style={{ color: 'var(--text-primary)', fontSize: '1.5rem', fontWeight: 800, marginTop: '8px' }}>
             Group Chat

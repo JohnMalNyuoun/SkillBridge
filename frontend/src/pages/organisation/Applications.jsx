@@ -106,6 +106,31 @@ const Applications = () => {
 
   if (loading) return <Loader />;
 
+  const groupedApplications = applications.reduce((groups, application) => {
+    const courseId = String(
+      application.course?._id
+      || application.courseId
+      || (typeof application.course === 'string' ? application.course : '')
+    );
+    const courseTitle = application.course?.title || 'Course not specified';
+    const key = courseId || courseTitle;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        courseTitle,
+        applications: []
+      });
+    }
+    groups.get(key).applications.push(application);
+    return groups;
+  }, new Map());
+
+  const courseGroups = [...groupedApplications.values()]
+    .sort((left, right) => left.courseTitle.localeCompare(right.courseTitle));
+  const pendingReviewCount = applications.filter((application) =>
+    ['submitted', 'under_review'].includes(application.status)
+  ).length;
+
   return (
     <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
       <Navbar />
@@ -186,6 +211,41 @@ const Applications = () => {
           </span>
         </div>
 
+        <div
+          aria-label="Application summary"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
+            gap: '12px',
+            marginBottom: '20px'
+          }}
+        >
+          {[
+            { label: 'Total applications', value: applications.length },
+            { label: 'Courses', value: courseGroups.length },
+            { label: 'Pending review', value: pendingReviewCount }
+          ].map((metric) => (
+            <div
+              key={metric.label}
+              style={{
+                minWidth: 0,
+                border: '1px solid var(--border-color)',
+                borderLeft: '4px solid var(--color-forest)',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-card)',
+                padding: '14px'
+              }}
+            >
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', fontWeight: 700 }}>
+                {metric.label}
+              </p>
+              <strong style={{ color: 'var(--color-forest)', fontSize: '1.35rem' }}>
+                {metric.value}
+              </strong>
+            </div>
+          ))}
+        </div>
+
         {/* Applications List */}
         {applications.length === 0 ? (
           <div style={{
@@ -197,7 +257,64 @@ const Applications = () => {
           </div>
         ) : (
           <div>
-            {applications.map(app => {
+            {courseGroups.map(courseGroup => {
+              const statusCounts = courseGroup.applications.reduce((counts, application) => {
+                counts[application.status] = (counts[application.status] || 0) + 1;
+                return counts;
+              }, {});
+              const coursePendingCount = (statusCounts.submitted || 0) + (statusCounts.under_review || 0);
+              return (
+                <section
+                  key={courseGroup.key}
+                  aria-labelledby={`course-applications-${courseGroup.key}`}
+                  style={{
+                    marginBottom: '18px',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--bg-card)',
+                    overflow: 'hidden'
+                  }}
+                >
+                  <header
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      flexWrap: 'wrap',
+                      borderBottom: '1px solid var(--border-color)',
+                      background: 'var(--color-mint)',
+                      padding: '14px 16px'
+                    }}
+                  >
+                    <div>
+                      <p style={{ color: 'var(--color-forest)', fontSize: '0.72rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                        Course
+                      </p>
+                      <h2
+                        id={`course-applications-${courseGroup.key}`}
+                        style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 850 }}
+                      >
+                        {courseGroup.courseTitle}
+                      </h2>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span className="fh-status-tag">
+                        {courseGroup.applications.length} applicant{courseGroup.applications.length === 1 ? '' : 's'}
+                      </span>
+                      {coursePendingCount > 0 && (
+                        <span className="fh-status-tag">{coursePendingCount} pending review</span>
+                      )}
+                      {statusCounts.shortlisted && (
+                        <span className="fh-status-tag">{statusCounts.shortlisted} shortlisted</span>
+                      )}
+                      {statusCounts.accepted && (
+                        <span className="fh-status-tag">{statusCounts.accepted} accepted</span>
+                      )}
+                    </div>
+                  </header>
+                  <div style={{ padding: '0 16px' }}>
+                    {courseGroup.applications.map(app => {
               const applicantName = app.youth?.fullName || 'Applicant';
               const applicantInitial = applicantName.charAt(0).toUpperCase();
               const canReview = app.status === 'submitted' || app.status === 'under_review';
@@ -426,7 +543,11 @@ const Applications = () => {
                       </Button>
                     </div>
                   ) : null}
-                </div>
+                    </div>
+                    );
+                  })}
+                  </div>
+                </section>
               );
             })}
           </div>

@@ -83,7 +83,7 @@ const InstructorClasses = () => {
   };
 
   const handleSubmit = async (event) => {
-    event.preventEvent?.();
+    event.preventDefault();
     setBusy(true);
     setError('');
     setNotice('');

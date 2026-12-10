@@ -5,7 +5,24 @@ const indexedPages = {
   '/': {
     title: 'SkillBridge | Courses and Opportunities in Kakuma',
     description:
-      'Find courses, mentorship, and opportunities in Kakuma. SkillBridge connects young people with programmes from trusted NGOs and community organisations.',
+      'Discover learning opportunities and connect with organisations through SkillBridge, built for youth in Kakuma and beyond.',
+  },
+  '/catalogue': {
+    title: 'SkillBridge Course Catalogue',
+    description: 'Browse published courses and learning opportunities available through organisations on SkillBridge.',
+  },
+  '/learning-formats': {
+    title: 'SkillBridge Learning Formats',
+    description:
+      'Explore online, classroom, and hybrid learning formats available through SkillBridge.',
+  },
+  '/about': {
+    title: 'About SkillBridge',
+    description: 'Learn how SkillBridge connects youth with learning opportunities, applications, classrooms, and organisations.',
+  },
+  '/help': {
+    title: 'SkillBridge Help and FAQ',
+    description: 'Find guidance for course applications, classrooms, attendance, certificates, and account access.',
   },
   '/updates': {
     title: 'SkillBridge Updates | Courses and Opportunities in Kakuma',

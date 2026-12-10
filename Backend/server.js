@@ -13,7 +13,6 @@ const { getAllowedOrigins } = require('./config/allowedOrigins');
 dotenv.config({ path: path.join(__dirname, '.env') });
 
 const connectDB = require('./config/db');
-const jwt =require('jsonwebtoken');
 const requestLogger = require('./middleware/requestLogger');
 const posthog = require('./config/posthog');
 const { registerGroupChatSocket } = require('./services/groupChatSocket');
@@ -81,6 +80,7 @@ app.use('/api/certificates', require('./routes/certificatesPublic'));
 app.use('/api/profiles', require('./routes/profiles'));
 app.use('/api/follow', require('./routes/follow'));
 app.use('/api/broadcasts', require('./routes/broadcasts'));
+app.use('/api/public/courses', require('./routes/publicCourses'));
 app.use('/api/track', require('./routes/track'));
 
 // Time Log routes
@@ -89,17 +89,6 @@ app.use('/api/timelog', require('./routes/timeLog'));
 app.get('/api', (req, res) => {
   res.json({ message: 'SkillBridge API Running' });
 });
-app.get('/api/debug/token', (req, res) => {
-  const token = req.headers.authorization?.split(' ')[1];
-  if(!token) return res.json({error: 'No token provided'});
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    res.json({ decoded });
-  } catch (err) { 
-    res.json({ error: err.message });
-  }
-});
-
 // Catch unexpected route errors and keep server alive with visible terminal logs
 setupExpressErrorHandler(posthog, app);
 app.use((err, req, res, next) => {
