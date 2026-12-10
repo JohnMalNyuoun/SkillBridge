@@ -20,6 +20,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.6.2",
+    "@floating-ui/dom": "^1.8.0",
     "@tiptap/extension-highlight": "^3.35.2",
     "@tiptap/extension-link": "^3.35.2",
     "@tiptap/extension-table": "^3.35.2",
