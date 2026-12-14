@@ -193,6 +193,7 @@ function App () {
         <Route path="/org/analytics" element={<OrgRoute><CourseAnalytics /></OrgRoute>} />
         <Route path="/org/courses" element={<OrgRoute><OrgCourses /></OrgRoute>} />
         <Route path="/org/courses/new" element={<OrgRoute><OrgCourseForm /></OrgRoute>} />
+        <Route path="/org/courses/:id/preview" element={<OrgRoute><OrgCourseDetail preview /></OrgRoute>} />
         <Route path="/org/courses/:id" element={<OrgRoute><OrgCourseDetail /></OrgRoute>} />
         <Route path="/org/courses/:id/edit" element={<OrgRoute><OrgCourseForm /></OrgRoute>} />
         <Route path="/org/group-chats" element={<OrgRoute><OrgGroupChats /></OrgRoute>} />

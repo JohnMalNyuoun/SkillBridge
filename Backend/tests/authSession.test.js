@@ -74,6 +74,7 @@ test('Android login stores only a hash and issues a short-lived access token', a
     const [session] = SessionModel.records.values();
     assert.equal(accessClaims.id, account._id);
     assert.equal(accessClaims.role, 'youth');
+    assert.equal(accessClaims.tokenVersion, 0);
     assert.equal(Math.round(accessClaims.exp - accessClaims.iat), 15 * 60);
     assert.equal(accessClaims.sid, String(session._id));
     assert.equal(session.tokenHash, hashRefreshToken(result.refreshToken));

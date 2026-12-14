@@ -8,6 +8,7 @@ import {
   reorderCurriculumLessons,
   reorderCurriculumSections,
   deleteCourseMedia,
+  moveCurriculumItem,
   updateCurriculumLesson,
   updateCurriculumSection,
   uploadCourseMedia
@@ -17,11 +18,21 @@ import './CurriculumEditor.css';
 
 const emptySection = { title: '', description: '' };
 const emptyLesson = {
+  itemType: 'lesson',
   title: '',
   description: '',
   videoUrl: '',
   resources: [],
   contentBlocks: []
+};
+
+const curriculumItemLabels = {
+  lesson: { label: 'Lesson', icon: '📖' },
+  assignment: { label: 'Assignment', icon: '📝' },
+  quiz: { label: 'Quiz', icon: '❓' },
+  reading: { label: 'Reading material', icon: '📚' },
+  video: { label: 'Video', icon: '▶' },
+  resource: { label: 'Resource / document', icon: '📄' }
 };
 
 const createContentBlock = (type) => {
@@ -36,14 +47,66 @@ const createContentBlock = (type) => {
       kind: 'quiz',
       title: '',
       instructions: '',
+      description: '',
+      learningObjectives: [],
+      assignmentType: 'written',
+      maxMarks: 100,
+      passingMarks: 50,
+      dueDate: '',
+      attempts: 1,
+      timeLimitMinutes: 60,
+      lateSubmissionPolicy: 'not_allowed',
+      allowedFormats: ['written_answer', 'pdf'],
+      gradingMethod: 'manual',
+      deliveryMode: 'online',
+      audienceScope: 'course',
+      rubric: [],
       questions: [{
         type: 'multiple_choice',
-        prompt: '',
-        options: ['', ''],
-        correctAnswer: ''
+        prompt: 'Question 1',
+        options: ['Option 1', 'Option 2'],
+        correctAnswer: 'Option 1'
       }]
     }
   };
+  if (type === 'assignment') {
+    return {
+      type: 'assessment',
+      version: 1,
+      content: {
+        kind: 'assignment',
+        title: '',
+        instructions: '',
+        description: '',
+        learningObjectives: [],
+        assignmentType: 'written',
+        maxMarks: 100,
+        passingMarks: 50,
+        dueDate: '',
+        attempts: 1,
+        lateSubmissionPolicy: 'not_allowed',
+        allowedFormats: ['written_answer', 'pdf'],
+        gradingMethod: 'manual',
+        deliveryMode: 'online',
+        audienceScope: 'course',
+        rubric: [],
+        questions: [{
+          type: 'practical_assignment',
+          prompt: 'Assignment response',
+          options: []
+        }]
+      }
+    };
+  }
+  if (type === 'quiz') {
+    return {
+      ...createContentBlock('assessment'),
+      content: { ...contentByType.assessment, kind: 'quiz' }
+    };
+  }
+  if (type === 'reading') return { ...createContentBlock('text'), content: { ...contentByType.text, title: 'Reading material' } };
+  if (type === 'resource') return createContentBlock('document');
+  if (type === 'video') return createContentBlock('video');
   return { type, version: 1, content: contentByType[type] };
 };
 
@@ -83,12 +146,15 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveStatus, setSaveStatus] = useState('Saved');
   const [showSectionForm, setShowSectionForm] = useState(false);
   const [editingSectionId, setEditingSectionId] = useState('');
   const [sectionDraft, setSectionDraft] = useState(emptySection);
   const [lessonEditor, setLessonEditor] = useState(null);
   const [lessonDraft, setLessonDraft] = useState(emptyLesson);
   const [mediaBusyIndex, setMediaBusyIndex] = useState(-1);
+  const [addContentForSection, setAddContentForSection] = useState('');
+  const [addContentType, setAddContentType] = useState('lesson');
 
   const fetchCurriculum = useCallback(async () => {
     setLoading(true);
@@ -128,6 +194,7 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
 
   const performMutation = async (operation, successMessage, onSuccess) => {
     setBusy(true);
+    setSaveStatus('Saving...');
     setError('');
     setNotice('');
     try {
@@ -136,8 +203,10 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
         ? await onSuccess(response?.data)
         : null;
       setNotice(typeof onSuccessNotice === 'string' ? onSuccessNotice : successMessage);
+      setSaveStatus('Saved');
     } catch (err) {
       setError(getErrorMessage(err));
+      setSaveStatus('Save failed');
     } finally {
       setBusy(false);
     }
@@ -238,11 +307,18 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
     );
   };
 
-  const beginLessonCreate = (sectionId) => {
+  const beginLessonCreate = (sectionId, itemType = 'lesson') => {
     setError('');
     setNotice('');
     setLessonEditor({ sectionId, lessonId: '' });
-    setLessonDraft(emptyLesson);
+    setLessonDraft({
+      ...emptyLesson,
+      itemType,
+      contentBlocks: ['assignment', 'quiz', 'reading', 'video', 'resource'].includes(itemType)
+        ? [createContentBlock(itemType)]
+        : []
+    });
+    setAddContentForSection('');
   };
 
   const beginLessonEdit = (sectionId, lesson) => {
@@ -250,6 +326,7 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
     setNotice('');
     setLessonEditor({ sectionId, lessonId: lesson.id });
     setLessonDraft({
+      itemType: lesson.itemType || 'lesson',
       title: lesson.title || '',
       description: lesson.description || '',
       videoUrl: lesson.videoUrl || '',
@@ -277,6 +354,7 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
     event.preventDefault();
     if (!lessonEditor) return;
     const payload = {
+      itemType: lessonDraft.itemType || 'lesson',
       title: lessonDraft.title.trim(),
       description: lessonDraft.description.trim(),
       videoUrl: lessonDraft.videoUrl.trim(),
@@ -289,7 +367,16 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
       contentBlocks: lessonDraft.contentBlocks.map((block, order) => ({
         ...block,
         order,
-        version: 1
+        version: 1,
+        ...(block.type === 'assessment' && block.content?.kind === 'assignment'
+          ? {
+            content: {
+              ...block.content,
+              title: lessonDraft.title.trim(),
+              instructions: block.content.instructions?.trim() || lessonDraft.description.trim()
+            }
+          }
+          : {})
       }))
     };
     const { sectionId, lessonId } = lessonEditor;
@@ -350,7 +437,7 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
   };
 
   const removeLesson = async (section, lesson) => {
-    if (!window.confirm(`Delete lesson "${lesson.title}"?`)) return;
+    if (!window.confirm(`Delete "${lesson.title}" from this module?`)) return;
     const removedAssets = getLessonAssetKeys(lesson);
     const retainedAssets = getCurriculumAssetKeys(
       curriculum,
@@ -395,6 +482,62 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
           ? { ...item, lessons: Array.isArray(savedLessons) ? savedLessons : reordered }
           : item
       )))
+    );
+  };
+
+  const duplicateLesson = async (section, lesson) => {
+    const duplicate = {
+      itemType: lesson.itemType || 'lesson',
+      title: `${lesson.title} (copy)`.slice(0, 160),
+      description: lesson.description || '',
+      videoUrl: lesson.videoUrl || '',
+      resources: (lesson.resources || []).map((resource) => ({ ...resource })),
+      contentBlocks: (lesson.contentBlocks || []).map((block) => ({
+        ...block,
+        id: undefined,
+        content: Array.isArray(block.content?.questions)
+          ? {
+            ...block.content,
+            questions: block.content.questions.map((question) => ({ ...question, id: undefined }))
+          }
+          : { ...block.content }
+      }))
+    };
+    await performMutation(
+      () => createCurriculumLesson(courseId, section.id, duplicate),
+      'Curriculum item duplicated.',
+      (createdItem) => {
+        if (isRecord(createdItem)) {
+          setCurriculum((current) => current.map((item) => (
+            item.id === section.id
+              ? { ...item, lessons: [...item.lessons, createdItem] }
+              : item
+          )));
+        }
+      }
+    );
+  };
+
+  const moveItemToSection = async (item, destinationId) => {
+    const destination = curriculum.find((section) => section.id === destinationId);
+    if (!destination) return;
+    await performMutation(
+      () => moveCurriculumItem(courseId, item.id, destinationId, destination.lessons.length),
+      'Curriculum item moved.',
+      () => setCurriculum((current) => {
+        const source = current.find((section) => section.lessons.some((lesson) => lesson.id === item.id));
+        if (!source) return current;
+        const moved = source.lessons.find((lesson) => lesson.id === item.id);
+        return current.map((section) => {
+          if (section.id === source.id) {
+            return { ...section, lessons: section.lessons.filter((lesson) => lesson.id !== item.id).map((lesson, order) => ({ ...lesson, order })) };
+          }
+          if (section.id === destinationId) {
+            return { ...section, lessons: [...section.lessons, moved].map((lesson, order) => ({ ...lesson, order })) };
+          }
+          return section;
+        });
+      })
     );
   };
 
@@ -452,9 +595,47 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
 
   if (loading) {
     return (
-      <section className="curriculum-editor" aria-labelledby="curriculum-heading">
-        <h2 id="curriculum-heading">Course curriculum</h2>
-        <p role="status">Loading curriculum…</p>
+      <section
+        aria-busy="true"
+        aria-labelledby="curriculum-heading"
+        className="curriculum-editor curriculum-editor--loading"
+      >
+        <div className="curriculum-editor__header">
+          <div className="curriculum-skeleton__intro">
+            <h2 id="curriculum-heading">Course curriculum</h2>
+            <span className="curriculum-skeleton__shape curriculum-skeleton__shape--description" />
+            <span className="curriculum-skeleton__shape curriculum-skeleton__shape--status" />
+          </div>
+          <span className="curriculum-skeleton__shape curriculum-skeleton__shape--header-button" />
+        </div>
+        <p className="curriculum-skeleton__status" role="status">Loading course content…</p>
+        <div aria-hidden="true" className="curriculum-skeleton__sections">
+          {[3, 2].map((lessonCount, sectionIndex) => (
+            <div className="curriculum-skeleton__section" key={sectionIndex}>
+              <div className="curriculum-skeleton__section-heading">
+                <span className="curriculum-skeleton__shape curriculum-skeleton__shape--section-title" />
+                <span className="curriculum-skeleton__shape curriculum-skeleton__shape--count" />
+              </div>
+              <div className="curriculum-skeleton__actions">
+                <span className="curriculum-skeleton__shape curriculum-skeleton__shape--button" />
+                <span className="curriculum-skeleton__shape curriculum-skeleton__shape--button" />
+                <span className="curriculum-skeleton__shape curriculum-skeleton__shape--icon-button" />
+              </div>
+              <div className="curriculum-skeleton__lessons">
+                {Array.from({ length: lessonCount }, (_value, lessonIndex) => (
+                  <div className="curriculum-skeleton__lesson" key={lessonIndex}>
+                    <span className="curriculum-skeleton__shape curriculum-skeleton__shape--icon" />
+                    <span
+                      className={`curriculum-skeleton__shape curriculum-skeleton__shape--lesson-title curriculum-skeleton__shape--lesson-title-${lessonIndex + 1}`}
+                    />
+                    <span className="curriculum-skeleton__shape curriculum-skeleton__shape--item-type" />
+                  </div>
+                ))}
+              </div>
+              <span className="curriculum-skeleton__shape curriculum-skeleton__shape--add-content" />
+            </div>
+          ))}
+        </div>
       </section>
     );
   }
@@ -467,6 +648,9 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
         <div>
           <h2 id="curriculum-heading">Course curriculum</h2>
           <p>Organise sections, lessons, videos and learning resources.</p>
+          <p role="status" style={{ marginTop: '4px', fontWeight: 700 }}>
+            {saveStatus}
+          </p>
         </div>
         {editable && !loadError && (
           <button
@@ -572,7 +756,7 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                   <summary>
                     <span className="curriculum-section__title">{section.title}</span>
                     <span className="curriculum-section__count">
-                      {(section.lessons || []).length} lessons
+                      {(section.lessons || []).length} content item(s)
                     </span>
                   </summary>
                   {section.description && (
@@ -624,10 +808,27 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                       {section.lessons.map((lesson, lessonIndex) => (
                         <li className="curriculum-lesson" data-lesson-id={lesson.id} key={lesson.id}>
                           <div className="curriculum-lesson__heading">
-                            <strong>{lesson.title}</strong>
-                            <span>Lesson {lessonIndex + 1}</span>
+                            <strong>
+                              <span aria-hidden="true">{curriculumItemLabels[lesson.itemType || 'lesson']?.icon || '📖'}</span>
+                              {' '}{lesson.title}
+                            </strong>
+                            <span>{curriculumItemLabels[lesson.itemType || 'lesson']?.label || 'Lesson'} · {lessonIndex + 1}</span>
                           </div>
                           {lesson.description && <p>{lesson.description}</p>}
+                          {(lesson.contentBlocks || [])
+                            .filter((block) => block.type === 'assessment')
+                            .map((block) => (
+                              <p className="curriculum-section__description" key={block.id}>
+                                {block.content.kind === 'assignment' ? 'Assignment' : 'Quiz'}
+                                {' · Maximum marks: '}{block.content.maxMarks || 100}
+                                {block.content.allowedFormats?.length
+                                  ? ` · Submission: ${block.content.allowedFormats.join(', ')}`
+                                  : ''}
+                                {block.content.dueDate
+                                  ? ` · Due ${new Date(block.content.dueDate).toLocaleString()}`
+                                  : ''}
+                              </p>
+                            ))}
                           {(lesson.contentBlocks || []).length > 0 && (
                             <p className="curriculum-section__description">
                               {lesson.contentBlocks.length} structured learning block(s)
@@ -651,6 +852,26 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                               ))}
                             </ul>
                           )}
+                          <details className="curriculum-item-preview">
+                            <summary>Preview item</summary>
+                            <strong>{lesson.title}</strong>
+                            {lesson.description && <p>{lesson.description}</p>}
+                            {(lesson.contentBlocks || []).map((block) => (
+                              <div key={block.id}>
+                                {block.type === 'text' && (
+                                  <p>{block.content.title || 'Reading content'}</p>
+                                )}
+                                {block.type === 'assessment' && (
+                                  <p>
+                                    {block.content.instructions || 'No assignment instructions added yet.'}
+                                    {block.content.maxMarks ? ` · ${block.content.maxMarks} marks` : ''}
+                                  </p>
+                                )}
+                                {['video', 'document', 'external_resource', 'downloadable_resource'].includes(block.type)
+                                  && <p>{block.content.title || block.type.replaceAll('_', ' ')}</p>}
+                              </div>
+                            ))}
+                          </details>
                           {editable && (
                             <div className="curriculum-editor__actions">
                               <button
@@ -659,7 +880,15 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                                 onClick={() => beginLessonEdit(section.id, lesson)}
                                 type="button"
                               >
-                                Edit lesson
+                                Edit {curriculumItemLabels[lesson.itemType || 'lesson']?.label.toLowerCase() || 'lesson'}
+                              </button>
+                              <button
+                                className="curriculum-button"
+                                disabled={busy}
+                                onClick={() => duplicateLesson(section, lesson)}
+                                type="button"
+                              >
+                                Duplicate
                               </button>
                               <button
                                 className="curriculum-button curriculum-button--danger"
@@ -667,7 +896,7 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                                 onClick={() => removeLesson(section, lesson)}
                                 type="button"
                               >
-                                Delete lesson
+                                Delete item
                               </button>
                               <button
                                 aria-label="Move lesson up"
@@ -687,6 +916,26 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                               >
                                 Move down
                               </button>
+                              {curriculum.length > 1 && (
+                                <label>
+                                  Move to module
+                                  <select
+                                    defaultValue=""
+                                    disabled={busy}
+                                    key={`${lesson.id}-${curriculum.length}`}
+                                    onChange={(event) => {
+                                      if (event.target.value) void moveItemToSection(lesson, event.target.value);
+                                    }}
+                                  >
+                                    <option value="">Select module</option>
+                                    {curriculum
+                                      .filter((target) => target.id !== section.id)
+                                      .map((target) => (
+                                        <option key={target.id} value={target.id}>{target.title}</option>
+                                      ))}
+                                  </select>
+                                </label>
+                              )}
                             </div>
                           )}
                         </li>
@@ -694,26 +943,53 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                     </ol>
                   ) : (
                     <p className="curriculum-editor__empty curriculum-editor__empty--nested">
-                      No lessons in this section yet.
+                      No content items in this module yet.
                     </p>
                   )}
 
                   {editable && (
-                    <button
-                      className="curriculum-button curriculum-button--secondary"
-                      disabled={busy}
-                      onClick={() => beginLessonCreate(section.id)}
-                      type="button"
-                    >
-                      Add lesson
-                    </button>
+                    <div className="curriculum-editor__actions">
+                      <button
+                        className="curriculum-button curriculum-button--secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          setAddContentForSection((current) => current === section.id ? '' : section.id);
+                          setAddContentType('lesson');
+                        }}
+                        type="button"
+                      >
+                        + Add Content
+                      </button>
+                      {addContentForSection === section.id && (
+                        <>
+                          <select
+                            aria-label={`Content type for ${section.title}`}
+                            onChange={(event) => {
+                              setAddContentType(event.target.value);
+                              beginLessonCreate(section.id, event.target.value);
+                            }}
+                            value={addContentType}
+                          >
+                            <option value="lesson">Lesson</option>
+                            <option value="assignment">Assignment</option>
+                            <option value="quiz">Quiz</option>
+                            <option value="reading">Reading Material</option>
+                            <option value="video">Video</option>
+                            <option value="resource">Resource / Document</option>
+                          </select>
+                        </>
+                      )}
+                    </div>
                   )}
 
                   {lessonEditor?.sectionId === section.id && (
                     <form className="curriculum-form curriculum-form--lesson" onSubmit={saveLesson}>
-                      <h3>{lessonEditor.lessonId ? 'Edit lesson' : 'New lesson'}</h3>
+                      <h3>
+                        {lessonEditor.lessonId ? 'Edit' : 'New'}
+                        {' '}{curriculumItemLabels[lessonDraft.itemType || 'lesson']?.label || 'Lesson'}
+                      </h3>
                       <label>
-                        Lesson title
+                        {curriculumItemLabels[lessonDraft.itemType || 'lesson']?.label || 'Lesson'} title
                         <input
                           maxLength={160}
                           onChange={(event) => setLessonDraft((current) => ({
@@ -725,7 +1001,7 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                         />
                       </label>
                       <label>
-                        Lesson description
+                        {lessonDraft.itemType === 'assignment' ? 'Description' : 'Content description'}
                         <textarea
                           maxLength={2000}
                           onChange={(event) => setLessonDraft((current) => ({
@@ -991,7 +1267,241 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                                           value={content.instructions || ''}
                                         />
                                       </label>
-                                      {(content.questions || []).map((question, questionIndex) => (
+                                      {content.kind === 'assignment' && (
+                                        <>
+                                          <label>
+                                            Description
+                                            <textarea
+                                              maxLength={5000}
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                description: event.target.value
+                                              }))}
+                                              rows={3}
+                                              value={content.description || ''}
+                                            />
+                                          </label>
+                                          <label>
+                                            Learning objectives (one per line)
+                                            <textarea
+                                              maxLength={5000}
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                learningObjectives: event.target.value
+                                                  .split('\n')
+                                                  .map((objective) => objective.trim())
+                                                  .filter(Boolean)
+                                              }))}
+                                              rows={3}
+                                              value={(content.learningObjectives || []).join('\n')}
+                                            />
+                                          </label>
+                                        </>
+                                      )}
+                                      {content.kind === 'assignment' && (
+                                        <>
+                                          <label>
+                                            Assignment type
+                                            <select
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                assignmentType: event.target.value
+                                              }))}
+                                              value={content.assignmentType || 'written'}
+                                            >
+                                              <option value="written">Written assignment</option>
+                                              <option value="essay">Essay</option>
+                                              <option value="research">Research</option>
+                                              <option value="practical">Practical project</option>
+                                              <option value="file">File-based submission</option>
+                                              <option value="case_study">Case study</option>
+                                              <option value="group">Group assignment</option>
+                                              <option value="presentation">Presentation</option>
+                                              <option value="fieldwork">Fieldwork</option>
+                                              <option value="physical">Physical classroom assessment</option>
+                                            </select>
+                                          </label>
+                                          <div className="curriculum-editor__actions">
+                                            <label>
+                                              Maximum marks
+                                              <input
+                                                min="1"
+                                                max="100000"
+                                                onChange={(event) => updateContentBlock(index, (current) => ({
+                                                  ...current,
+                                                  maxMarks: Number(event.target.value)
+                                                }))}
+                                                type="number"
+                                                value={content.maxMarks ?? 100}
+                                              />
+                                            </label>
+                                            <label>
+                                              Passing marks
+                                              <input
+                                                min="0"
+                                                max={content.maxMarks ?? 100}
+                                                onChange={(event) => updateContentBlock(index, (current) => ({
+                                                  ...current,
+                                                  passingMarks: Number(event.target.value)
+                                                }))}
+                                                type="number"
+                                                value={content.passingMarks ?? 50}
+                                              />
+                                            </label>
+                                            <label>
+                                              Submission deadline
+                                              <input
+                                                onChange={(event) => updateContentBlock(index, (current) => ({
+                                                  ...current,
+                                                  dueDate: event.target.value
+                                                }))}
+                                                type="datetime-local"
+                                                value={content.dueDate || ''}
+                                              />
+                                            </label>
+                                            <label>
+                                              Attempts
+                                              <input
+                                                min="1"
+                                                max="20"
+                                                onChange={(event) => updateContentBlock(index, (current) => ({
+                                                  ...current,
+                                                  attempts: Number(event.target.value)
+                                                }))}
+                                                type="number"
+                                                value={content.attempts ?? 1}
+                                              />
+                                            </label>
+                                          </div>
+                                          <label>
+                                            Allowed submissions
+                                            <select
+                                              multiple
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                allowedFormats: Array.from(event.target.selectedOptions, (option) => option.value)
+                                              }))}
+                                              value={content.allowedFormats || ['written_answer', 'pdf']}
+                                            >
+                                              <option value="written_answer">Written answer</option>
+                                              <option value="pdf">PDF</option>
+                                              <option value="doc">Word document</option>
+                                              <option value="ppt">PowerPoint</option>
+                                              <option value="image">Image</option>
+                                              <option value="video">Video</option>
+                                            </select>
+                                          </label>
+                                          <label>
+                                            Late submission policy
+                                            <select
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                lateSubmissionPolicy: event.target.value
+                                              }))}
+                                              value={content.lateSubmissionPolicy || 'not_allowed'}
+                                            >
+                                              <option value="not_allowed">Not allowed</option>
+                                              <option value="allowed_no_penalty">Allowed without penalty</option>
+                                              <option value="allowed_with_penalty">Allowed with penalty</option>
+                                            </select>
+                                          </label>
+                                          <label>
+                                            Grading method
+                                            <select
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                gradingMethod: event.target.value
+                                              }))}
+                                              value={content.gradingMethod || 'manual'}
+                                            >
+                                              <option value="manual">Instructor grading</option>
+                                              <option value="automatic">Automatic</option>
+                                              <option value="mixed">Automatic and instructor review</option>
+                                            </select>
+                                          </label>
+                                          <label>
+                                            Delivery mode
+                                            <select
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                deliveryMode: event.target.value
+                                              }))}
+                                              value={content.deliveryMode || 'online'}
+                                            >
+                                              <option value="online">Online</option>
+                                              <option value="in_person">Physical</option>
+                                              <option value="hybrid">Hybrid</option>
+                                            </select>
+                                          </label>
+                                          <label>
+                                            Applies to
+                                            <select
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                audienceScope: event.target.value,
+                                                ...(event.target.value === 'course' ? { cohortId: '', classId: '' } : {})
+                                              }))}
+                                              value={content.audienceScope || 'course'}
+                                            >
+                                              <option value="course">All course learners</option>
+                                              <option value="cohort">Specific cohort</option>
+                                              <option value="class">Specific class</option>
+                                            </select>
+                                          </label>
+                                          {content.audienceScope && content.audienceScope !== 'course' && (
+                                            <label>
+                                              {content.audienceScope === 'cohort' ? 'Cohort ID' : 'Class ID'}
+                                              <input
+                                                maxLength={64}
+                                                onChange={(event) => updateContentBlock(index, (current) => ({
+                                                  ...current,
+                                                  [content.audienceScope === 'cohort' ? 'cohortId' : 'classId']: event.target.value
+                                                }))}
+                                                value={content.audienceScope === 'cohort' ? (content.cohortId || '') : (content.classId || '')}
+                                              />
+                                            </label>
+                                          )}
+                                          <label>
+                                            Assigned instructor ID (optional)
+                                            <input
+                                              maxLength={64}
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                assignedInstructor: event.target.value
+                                              }))}
+                                              value={content.assignedInstructor || ''}
+                                            />
+                                          </label>
+                                          <label>
+                                            Grading rubric
+                                            <textarea
+                                              maxLength={10000}
+                                              onChange={(event) => updateContentBlock(index, (current) => ({
+                                                ...current,
+                                                rubric: event.target.value
+                                                  .split('\n')
+                                                  .map((line) => line.trim())
+                                                  .filter(Boolean)
+                                                  .map((line) => {
+                                                    const [title, maximumMarks] = line.split('|');
+                                                    return {
+                                                      title: (title || 'Criterion').trim(),
+                                                      maximumMarks: Number(maximumMarks) || 0
+                                                    };
+                                                  })
+                                              }))}
+                                              placeholder={'Understanding the problem | 25\nResearch and evidence | 25'}
+                                              rows={4}
+                                              value={(content.rubric || [])
+                                                .map((criterion) => `${criterion.title || ''}|${criterion.maximumMarks || 0}`)
+                                                .join('\n')}
+                                            />
+                                          </label>
+                                        </>
+                                      )}
+                                      {(content.questions || [])
+                                        .filter(() => content.kind !== 'assignment')
+                                        .map((question, questionIndex) => (
                                         <div className="curriculum-assessment-question" key={question.id || questionIndex}>
                                           <label>
                                             Question
@@ -1020,12 +1530,14 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                                               value={question.type}
                                             >
                                               <option value="multiple_choice">Multiple choice</option>
+                                              <option value="multiple_select">Multiple select</option>
                                               <option value="true_false">True or false</option>
                                               <option value="short_answer">Short answer</option>
+                                              <option value="fill_blank">Fill in the blank</option>
                                               <option value="practical_assignment">Practical assignment</option>
                                             </select>
                                           </label>
-                                          {question.type === 'multiple_choice' && (
+                                          {['multiple_choice', 'multiple_select'].includes(question.type) && (
                                             <div className="curriculum-assessment-options">
                                               <span>Answer options</span>
                                               {(question.options || []).map((option, optionIndex) => (
@@ -1130,21 +1642,21 @@ const CurriculumEditor = ({ courseId, courseStatus }) => {
                                           </button>
                                         </div>
                                       ))}
-                                      <button
+                                      {content.kind !== 'assignment' && <button
                                         className="curriculum-button"
                                         onClick={() => updateContentBlock(index, (current) => ({
                                           ...current,
                                           questions: [...(current.questions || []), {
                                             type: 'multiple_choice',
-                                            prompt: '',
-                                            options: ['', ''],
-                                            correctAnswer: ''
+                                            prompt: `Question ${(current.questions || []).length + 1}`,
+                                            options: ['Option 1', 'Option 2'],
+                                            correctAnswer: 'Option 1'
                                           }]
                                         }))}
                                         type="button"
                                       >
                                         Add question
-                                      </button>
+                                      </button>}
                                     </>
                                   ) : (
                                     <>

@@ -3,6 +3,7 @@ const User = require('../../models/Users');
 const { success, error } = require('../../utils/apiResponse');
 const { notify } = require('../../services/notificationService');
 const posthog = require('../../config/posthog');
+const { revokeAccountSessions } = require('../../services/authSessionService');
 
 // @desc    Get all organisations
 // @route   GET /api/admin/organisations
@@ -119,7 +120,9 @@ const rejectOrganisation = async (req, res) => {
 
     org.status = 'rejected';
     org.rejectionReason = rejectionReason;
+    org.tokenVersion = (org.tokenVersion || 0) + 1;
 
+    await revokeAccountSessions(org._id, 'Organisation');
     await org.save();
 
     await notify({
@@ -177,6 +180,7 @@ const suspendOrganisation = async (req, res) => {
 
     org.status = 'suspended';
     org.isActive = false;
+    org.tokenVersion = (org.tokenVersion || 0) + 1;
     org.suspensionReason = suspensionReason.trim();
     org.suspendedAt = new Date();
     org.suspendedBy = req.user.id;
@@ -189,6 +193,7 @@ const suspendOrganisation = async (req, res) => {
       reviewNote: undefined
     };
 
+    await revokeAccountSessions(org._id, 'Organisation');
     await org.save();
 
     await notify({

@@ -2,6 +2,11 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Course = require('../models/course');
 const { success, error } = require('../utils/apiResponse');
+const {
+  serializeApplicationQuestions,
+  serializeLearnerCurriculum,
+  serializeLearnerOrganisation
+} = require('../utils/learnerCourseSerializer');
 
 const router = express.Router();
 const publicCategories = new Set([
@@ -32,16 +37,6 @@ const normalizePagination = (value, fallback, maximum) => {
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const buildPublicCourse = (course) => {
-  const organisation = course.organisation && typeof course.organisation === 'object'
-    ? {
-      _id: course.organisation._id,
-      name: course.organisation.name,
-      type: course.organisation.type,
-      location: course.organisation.location,
-      logo: course.organisation.logo
-    }
-    : null;
-
   return {
     _id: course._id,
     title: course.title,
@@ -67,28 +62,9 @@ const buildPublicCourse = (course) => {
     createdAt: course.createdAt,
     googleFormLink: course.googleFormLink,
     coverImage: course.coverImage,
-    organisation,
-    applicationQuestions: (Array.isArray(course.applicationQuestions) ? course.applicationQuestions : [])
-      .map((question) => ({
-        question: question.question,
-        fieldType: question.fieldType,
-        isRequired: question.isRequired,
-        options: Array.isArray(question.options) ? question.options : []
-      })),
-    curriculum: (Array.isArray(course.curriculum) ? course.curriculum : [])
-      .sort((left, right) => (left.order || 0) - (right.order || 0))
-      .map((section) => ({
-        id: section.id,
-        title: section.title,
-        description: section.description,
-        lessons: (Array.isArray(section.lessons) ? section.lessons : [])
-          .sort((left, right) => (left.order || 0) - (right.order || 0))
-          .map((lesson) => ({
-            id: lesson.id,
-            title: lesson.title,
-            description: lesson.description
-          }))
-      }))
+    organisation: serializeLearnerOrganisation(course.organisation),
+    applicationQuestions: serializeApplicationQuestions(course.applicationQuestions),
+    curriculum: serializeLearnerCurriculum(course.curriculum)
   };
 };
 

@@ -736,6 +736,45 @@ const closeCourse = async (req, res) => {
   }
 };
 
+// @desc    Archive course
+// @route   PUT /api/org/courses/:id/archive
+// @access  Organisation
+const archiveCourse = async (req, res) => {
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return error(res, 400, 'Invalid course ID');
+    }
+
+    const course = await Course.findOne({
+      _id: req.params.id,
+      organisation: req.organizationId || req.user.id
+    });
+
+    if (!course) {
+      return error(res, 404, 'Course not found');
+    }
+    if (course.status === 'archived') {
+      return error(res, 400, 'Course is already archived');
+    }
+
+    course.status = 'archived';
+    await course.save();
+
+    posthog.capture({
+      distinctId: req.user.id,
+      event: 'course archived',
+      properties: {
+        course_id: course._id.toString(),
+        course_title: course.title
+      }
+    });
+
+    return success(res, 200, 'Course archived', course);
+  } catch (err) {
+    return error(res, 500, err.message);
+  }
+};
+
 // @desc    Delete course
 // @route   DELETE /api/org/courses/:id
 // @access  Organisation
@@ -773,5 +812,6 @@ module.exports = {
   getPublicationReadiness,
   publishCourse,
   closeCourse,
+  archiveCourse,
   deleteCourse
 };

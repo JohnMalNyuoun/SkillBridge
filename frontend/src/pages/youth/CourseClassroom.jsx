@@ -13,6 +13,13 @@ import '../learning/learningWorkspace.css';
 
 const ordered = (items) => [...(Array.isArray(items) ? items : [])]
   .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+const curriculumItemType = (item) => ({
+  assignment: '📝 Assignment',
+  quiz: '❓ Quiz',
+  reading: '📚 Reading',
+  video: '▶ Video',
+  resource: '📄 Resource'
+}[item?.itemType] || '📖 Lesson');
 
 const CourseClassroom = () => {
   const { courseId } = useParams();
@@ -206,7 +213,7 @@ const CourseClassroom = () => {
                           })}
                           type="button"
                         >
-                          <span>{lessonIndex + 1}. {lesson.title}</span>
+                          <span>{lessonIndex + 1}. {curriculumItemType(lesson)}: {lesson.title}</span>
                           {savedCompletedIds.has(lesson.id) && <span className="learning-saved-tag">Saved complete</span>}
                         </button>
                       </li>
@@ -220,7 +227,7 @@ const CourseClassroom = () => {
           <section className="classroom-content" aria-label="Selected lesson">
             {activeLesson ? (
               <>
-                <p className="learning-eyebrow">{activeLesson.sectionTitle}</p>
+                <p className="learning-eyebrow">{activeLesson.sectionTitle} · {curriculumItemType(activeLesson)}</p>
                 <h2>{activeLesson.title}</h2>
                 {activeLesson.description && <p>{activeLesson.description}</p>}
                 {(activeLesson.videoUrl || !activeLesson.contentBlocks?.some((block) => block.type === 'video')) && (

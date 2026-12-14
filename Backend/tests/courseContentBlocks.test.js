@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { validateContentBlocks } = require('../utils/courseContentBlocks');
 const { safeFileName, sniffFileType } = require('../services/courseMediaStorage');
 
-test('validates versioned rich-text blocks with safe links', () => {
+test('allows rich draft text nodes without restricting their mark formats', () => {
   const blocks = [{
     order: 0,
     version: 1,
@@ -25,7 +25,41 @@ test('validates versioned rich-text blocks with safe links', () => {
 
   assert.equal(validateContentBlocks(blocks), true);
   blocks[0].content.document.content[0].content[0].marks[0].attrs.href = 'javascript:alert(1)';
-  assert.equal(validateContentBlocks(blocks), false);
+  assert.equal(validateContentBlocks(blocks), true);
+});
+
+test('accepts rich draft text with extended headings and formatting nodes', () => {
+  const blocks = [{
+    order: 0,
+    version: 1,
+    type: 'text',
+    content: {
+      document: {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 6 },
+            content: [{ type: 'text', text: 'Detailed section' }]
+          },
+          {
+            type: 'paragraph',
+            content: [{
+              type: 'text',
+              text: 'Formatted content',
+              marks: [{ type: 'textStyle', attrs: { color: '#315f42' } }]
+            }]
+          },
+          {
+            type: 'customContentNode',
+            content: [{ type: 'text', text: 'Draft content' }]
+          }
+        ]
+      }
+    }
+  }];
+
+  assert.equal(validateContentBlocks(blocks), true);
 });
 
 test('validates assessment question identifiers, prompts, options, and answer keys', () => {

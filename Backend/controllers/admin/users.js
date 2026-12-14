@@ -1,5 +1,6 @@
 const User = require('../../models/Users');
 const { success, error } = require('../../utils/apiResponse');
+const { revokeAccountSessions } = require('../../services/authSessionService');
 
 // @desc    Get all users
 // @route   GET /api/admin/users
@@ -56,7 +57,9 @@ const deactivateUser = async (req, res) => {
       return error(res, 400, 'User is already deactivated');
     }
 
+    await revokeAccountSessions(user._id, 'User');
     user.isActive = false;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
 
     return success(res, 200, 'User deactivated', {

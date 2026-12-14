@@ -12,6 +12,7 @@ import {
   publishCourse,
   getCoursePublicationReadiness,
   closeCourse,
+  archiveCourse,
   deleteCourse
 } from '../../services/courseService';
 import { followTarget, unfollowTarget } from '../../services/followService';
@@ -29,6 +30,7 @@ const Courses = () => {
   const [discoverError, setDiscoverError] = useState('');
   const [followingOnly, setFollowingOnly] = useState(false);
   const [followActionId, setFollowActionId] = useState('');
+  const [courseStatusTab, setCourseStatusTab] = useState('all');
 
   const fetchCourses = useCallback(async () => {
     try {
@@ -128,6 +130,19 @@ const Courses = () => {
     }
   };
 
+  const handleArchive = async (id) => {
+    if (!window.confirm('Archive this course? It will no longer be publicly listed.')) return;
+    setActionLoading(id + '_archive');
+    try {
+      await archiveCourse(id);
+      await fetchCourses();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this course? This cannot be undone.')) return;
     setActionLoading(id + '_delete');
@@ -144,10 +159,18 @@ const Courses = () => {
   const groupedCourses = {
     published: courses.filter((course) => course.status === 'published'),
     draft: courses.filter((course) => course.status === 'draft'),
-    closed: courses.filter((course) => course.status === 'closed' || course.status === 'cancelled')
+    closed: courses.filter((course) => course.status === 'closed'),
+    archived: courses.filter((course) => course.status === 'archived'),
+    cancelled: courses.filter((course) => course.status === 'cancelled')
   };
 
   const sectionConfig = [
+    {
+      key: 'all',
+      title: 'All Courses',
+      description: 'All courses owned by your organisation.',
+      items: courses
+    },
     {
       key: 'published',
       title: 'Published Courses',
@@ -165,6 +188,18 @@ const Courses = () => {
       title: 'Closed Courses',
       description: 'Ended or manually closed courses.',
       items: groupedCourses.closed
+    },
+    {
+      key: 'archived',
+      title: 'Archived Courses',
+      description: 'Retained organisational records that are not publicly listed.',
+      items: groupedCourses.archived
+    },
+    {
+      key: 'cancelled',
+      title: 'Cancelled Courses',
+      description: 'Legacy cancelled courses.',
+      items: groupedCourses.cancelled
     }
   ];
   const visibleDiscoverCourses = discoverCourses.filter((course) => (
@@ -383,6 +418,36 @@ const Courses = () => {
           </section>
         ) : (
         <>
+        {canManageCourses && (
+          <nav aria-label="Course status tabs" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
+            {[
+              ['all', 'All Courses'],
+              ['draft', 'Drafts'],
+              ['published', 'Published'],
+              ['closed', 'Closed'],
+              ['archived', 'Archived']
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={courseStatusTab === key ? 'page' : undefined}
+                onClick={() => setCourseStatusTab(key)}
+                style={{
+                  minHeight: '38px',
+                  padding: '8px 12px',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '999px',
+                  background: courseStatusTab === key ? 'var(--fb-blue-subtle)' : 'var(--bg-card)',
+                  color: courseStatusTab === key ? 'var(--fb-blue)' : 'var(--text-secondary)',
+                  fontWeight: 800,
+                  fontSize: '0.82rem'
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
         {courses.length === 0 ? (
           <div style={{
             textAlign: 'center',
@@ -401,6 +466,7 @@ const Courses = () => {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             {sectionConfig.map((section) => {
+              if (canManageCourses && courseStatusTab !== 'all' && section.key !== courseStatusTab) return null;
               if (section.items.length === 0) return null;
 
               return (
@@ -427,10 +493,13 @@ const Courses = () => {
                           to={`/org/courses/${course._id}`}
                         >
                           {canManageCourses && course.status !== 'published' && (
-                            <Link to={`/org/courses/${course._id}/edit`}>Edit</Link>
+                            <Link to={`/org/courses/${course._id}/edit`}>
+                              {course.status === 'draft' ? 'Continue Editing' : 'Manage'}
+                            </Link>
                           )}
                           {canManageCourses && course.status === 'draft' && (
                             <>
+                              <Link to={`/org/courses/${course._id}/preview`}>Preview</Link>
                               <button
                                 type="button"
                                 disabled={actionLoading === course._id + '_publish'}
@@ -466,7 +535,23 @@ const Courses = () => {
                               >
                                 {actionLoading === course._id + '_close' ? 'Closing...' : 'Close'}
                               </button>
+                              <button
+                                type="button"
+                                disabled={actionLoading === course._id + '_archive'}
+                                onClick={() => handleArchive(course._id)}
+                              >
+                                {actionLoading === course._id + '_archive' ? 'Archiving...' : 'Archive'}
+                              </button>
                             </>
+                          )}
+                          {canManageCourses && course.status === 'closed' && (
+                            <button
+                              type="button"
+                              disabled={actionLoading === course._id + '_archive'}
+                              onClick={() => handleArchive(course._id)}
+                            >
+                              {actionLoading === course._id + '_archive' ? 'Archiving...' : 'Archive'}
+                            </button>
                           )}
                         </PublishedCourseCard>
                       );

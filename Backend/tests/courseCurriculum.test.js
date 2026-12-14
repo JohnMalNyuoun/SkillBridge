@@ -15,7 +15,8 @@ const {
   updateLesson,
   deleteLesson,
   reorderSections,
-  reorderLessons
+  reorderLessons,
+  moveLessonToSection
 } = require('../controllers/organisation/curriculum');
 
 const makeResponse = () => ({
@@ -516,6 +517,80 @@ test('curriculum CRUD preserves IDs and supports section and lesson reordering',
   assert.equal(saveState.count, 4);
 });
 
+test('assignment curriculum items persist as ordered module items and can move between modules', async () => {
+  const organisationId = new mongoose.Types.ObjectId();
+  const actor = makeActor('org_admin', organisationId);
+  const { course, saveState } = makeCourse({
+    organisationId,
+    curriculum: makeCurriculum(2, 1)
+  });
+  const source = course.curriculum[0];
+  const destination = course.curriculum[1];
+  const itemId = source.lessons[0].id;
+
+  await withRequest({
+    actor,
+    organisation: makeOrganisation(organisationId),
+    course,
+    handler: updateLesson,
+    params: { sectionId: source.id, lessonId: itemId },
+    body: {
+      itemType: 'assignment',
+      title: 'Community Health Analysis',
+      contentBlocks: [{
+        type: 'text',
+        order: 0,
+        version: 1,
+        content: {
+          document: {
+            type: 'doc',
+            content: [{
+              type: 'customTextNode',
+              content: [{
+                type: 'text',
+                text: 'Draft notes',
+                marks: [{ type: 'customMark', attrs: { style: 'font-weight: bold' } }]
+              }]
+            }]
+          }
+        }
+      }, {
+        type: 'assessment',
+        order: 1,
+        version: 1,
+        content: {
+          kind: 'assignment',
+          title: 'Community Health Analysis',
+          instructions: 'Assess a local health challenge.',
+          questions: [{ type: 'practical_assignment', prompt: 'Written response' }]
+        }
+      }]
+    }
+  }, ({ response }) => {
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.data.itemType, 'assignment');
+    assert.ok(response.body.data.contentBlocks[0].id);
+  });
+
+  await withRequest({
+    actor,
+    organisation: makeOrganisation(organisationId),
+    course,
+    handler: moveLessonToSection,
+    params: { lessonId: itemId },
+    body: { sectionId: destination.id, order: 0 }
+  }, ({ response }) => {
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.data.id, itemId);
+    assert.equal(course.curriculum[0].lessons.length, 0);
+    assert.equal(course.curriculum[1].lessons[0].id, itemId);
+    assert.equal(course.curriculum[1].lessons[0].itemType, 'assignment');
+    assert.equal(course.curriculum[1].lessons[0].order, 0);
+  });
+
+  assert.equal(saveState.count, 2);
+});
+
 test('curriculum create, delete, and missing-item handling use schema validation', async () => {
   const organisationId = new mongoose.Types.ObjectId();
   const actor = makeActor('org_admin', organisationId);
@@ -549,6 +624,35 @@ test('curriculum create, delete, and missing-item handling use schema validation
       course.curriculum.map((section) => section.toObject({ depopulate: true })),
       originalCurriculum
     );
+  });
+
+  await withRequest({
+    actor,
+    organisation: makeOrganisation(organisationId),
+    course,
+    handler: createLesson,
+    params: { sectionId },
+    body: {
+      title: 'Quiz with an invalid question',
+      contentBlocks: [{
+        type: 'assessment',
+        order: 0,
+        version: 1,
+        content: {
+          kind: 'quiz',
+          questions: [{
+            type: 'multiple_choice',
+            prompt: '',
+            options: ['', ''],
+            correctAnswer: ''
+          }]
+        }
+      }]
+    }
+  }, ({ response }) => {
+    assert.equal(response.statusCode, 400);
+    assert.match(response.body.message, /Content block 1 \(assessment\)/);
+    assert.equal(saveState.count, 0);
   });
 
   await withRequest({

@@ -77,14 +77,17 @@ const issueAuthTokens = async (
   { SessionModel = RefreshSession, createToken = generateToken, now = new Date() } = {}
 ) => {
   const nativeAndroid = isNativeAndroidRequest(req);
+  const tokenVersion = Number.isSafeInteger(account.tokenVersion) && account.tokenVersion >= 0
+    ? account.tokenVersion
+    : 0;
   if (!nativeAndroid) {
-    return { token: createToken(account._id, account.role) };
+    return { token: createToken(account._id, account.role, '30d', undefined, tokenVersion) };
   }
 
   const secret = getRefreshSecret();
   const sessionId = new mongoose.Types.ObjectId();
   const refresh = signRefreshToken(sessionId, accountModel, now, secret);
-  const token = createToken(account._id, account.role, ACCESS_TOKEN_TTL, sessionId);
+  const token = createToken(account._id, account.role, ACCESS_TOKEN_TTL, sessionId, tokenVersion);
   await SessionModel.create({
     _id: sessionId,
     accountId: account._id,
@@ -230,7 +233,15 @@ const refreshAuthSession = async (
   }
 
   return {
-    token: generateToken(account._id, account.role, ACCESS_TOKEN_TTL, claims.sid),
+    token: generateToken(
+      account._id,
+      account.role,
+      ACCESS_TOKEN_TTL,
+      claims.sid,
+      Number.isSafeInteger(account.tokenVersion) && account.tokenVersion >= 0
+        ? account.tokenVersion
+        : 0
+    ),
     refreshToken: nextRefresh.token,
     account,
     accountModel: claims.accountModel

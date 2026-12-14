@@ -17,6 +17,7 @@ import {
   TARGET_AUDIENCES
 } from '../../utils/constants';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import './CourseLoadingSkeletons.css';
 
 const createEmptyCourseForm = () => ({
   title: '',
@@ -63,6 +64,7 @@ const CourseForm = () => {
   const [draftStatus, setDraftStatus] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
   const [activeStep, setActiveStep] = useState(1);
+  const [continueToEditor, setContinueToEditor] = useState(false);
   const [readiness, setReadiness] = useState(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
 
@@ -257,15 +259,25 @@ const CourseForm = () => {
     setLoading(true);
 
     try {
+      let savedCourse;
       if (isEditMode) {
-        await updateCourse(courseId, buildPayload());
+        const response = await updateCourse(courseId, buildPayload());
+        savedCourse = response?.data;
       } else {
-        await createCourse(buildPayload());
+        const response = await createCourse(buildPayload());
+        savedCourse = response?.data;
       }
       try {
         await clearFormDraft(`course:${ownerId}:${courseId || 'new'}`);
       } catch (draftError) {
         setDraftStatus(`Course saved, but the local draft could not be cleared: ${draftError.message}`);
+      }
+      if (continueToEditor) {
+        const savedCourseId = savedCourse?._id || courseId;
+        if (savedCourseId) {
+          navigate(`/org/courses/${savedCourseId}`);
+          return;
+        }
       }
       navigate('/org/courses');
     } catch (err) {
@@ -327,10 +339,27 @@ const CourseForm = () => {
 
   if (initialLoading) {
     return (
-      <div style={{ background: 'var(--bg-base)', minHeight: '100vh' }}>
+      <div aria-busy="true" className="course-form-loading">
         <Navbar />
-        <div style={{ maxWidth: '680px', margin: '0 auto', padding: '40px 24px' }}>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>Loading course...</p>
+        <div className="course-form-skeleton">
+          <span className="course-skeleton__shape course-skeleton__shape--back" />
+          <span className="course-skeleton__shape course-skeleton__shape--page-title" />
+          <span className="course-skeleton__shape course-skeleton__shape--subtitle" />
+          <div className="course-form-skeleton__steps">
+            {Array.from({ length: 5 }, (_value, index) => (
+              <span className="course-skeleton__shape course-form-skeleton__step" key={index} />
+            ))}
+          </div>
+          <div className="course-form-skeleton__fields">
+            {[0, 1, 2, 3, 4, 5].map((field) => (
+              <div className="course-form-skeleton__field" key={field}>
+                <span className="course-skeleton__shape course-form-skeleton__label" />
+                <span className={`course-skeleton__shape course-form-skeleton__control${field === 2 ? ' course-form-skeleton__control--large' : ''}`} />
+              </div>
+            ))}
+          </div>
+          <span className="course-skeleton__shape course-form-skeleton__action" />
+          <p className="course-form-skeleton__status" role="status">Loading course form…</p>
         </div>
       </div>
     );
@@ -1132,7 +1161,7 @@ const CourseForm = () => {
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
                     <button
                       type="button"
-                      onClick={() => navigate(`/org/courses/${courseId}`)}
+                      onClick={() => navigate(`/org/courses/${courseId}/preview`)}
                       style={{ minHeight: '40px', border: '1px solid var(--border-color)', borderRadius: '8px', background: 'var(--bg-card)', color: 'var(--text-primary)', fontWeight: 800, padding: '8px 12px' }}
                     >
                       Preview course
@@ -1150,9 +1179,23 @@ const CourseForm = () => {
             )}
           </div>
 
-          <Button type="submit" fullWidth loading={loading}>
-            {isEditMode ? 'Save Changes' : 'Save as Draft'}
-          </Button>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+            <Button
+              type="submit"
+              loading={loading && !continueToEditor}
+              onClick={() => setContinueToEditor(false)}
+            >
+              {isEditMode ? 'Save Changes' : 'Save as Draft'}
+            </Button>
+            <Button
+              type="submit"
+              loading={loading && continueToEditor}
+              onClick={() => setContinueToEditor(true)}
+              variant="secondary"
+            >
+              Save and Continue to Content Editor
+            </Button>
+          </div>
         </form>
       </div>
     </div>

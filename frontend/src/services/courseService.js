@@ -80,11 +80,16 @@ export const deleteCourseMedia = async (courseId, assetKey) => {
   return response.data;
 };
 
-export const submitCourseAssessment = async (courseId, lessonId, blockId, answers) => {
+export const submitCourseAssessment = async (courseId, lessonId, blockId, answers, extra = {}) => {
   const response = await api.post(
     `/youth/courses/${courseId}/assessments/${lessonId}/${blockId}/submissions`,
-    { answers }
+    { answers, ...extra }
   );
+  return response.data;
+};
+
+export const getLearnerGradebook = async () => {
+  const response = await api.get('/youth/courses/gradebook');
   return response.data;
 };
 
@@ -96,6 +101,14 @@ export const getAssessmentSubmissions = async (courseId) => {
 export const gradeAssessmentSubmission = async (courseId, submissionId, data) => {
   const response = await api.patch(
     `/org/courses/${courseId}/assessments/submissions/${submissionId}/grade`,
+    data
+  );
+  return response.data;
+};
+
+export const recordPhysicalAssessment = async (courseId, lessonId, blockId, youthId, data) => {
+  const response = await api.post(
+    `/org/courses/${courseId}/assessments/${lessonId}/${blockId}/learners/${youthId}/physical-result`,
     data
   );
   return response.data;
@@ -205,6 +218,14 @@ export const reorderCurriculumLessons = async (courseId, sectionId, lessonIds) =
   return response.data;
 };
 
+export const moveCurriculumItem = async (courseId, itemId, sectionId, order) => {
+  const response = await api.patch(
+    `/org/courses/${courseId}/curriculum/items/${itemId}/move`,
+    { sectionId, order }
+  );
+  return response.data;
+};
+
 export const createCourse = async (data) => {
   const response = await api.post('/org/courses', data);
   return response.data;
@@ -227,6 +248,11 @@ export const getCoursePublicationReadiness = async (id) => {
 
 export const closeCourse = async (id) => {
   const response = await api.put(`/org/courses/${id}/close`);
+  return response.data;
+};
+
+export const archiveCourse = async (id) => {
+  const response = await api.put(`/org/courses/${id}/archive`);
   return response.data;
 };
 

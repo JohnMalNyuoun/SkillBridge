@@ -335,6 +335,159 @@
   padding-bottom: 12px;
 }
 
+.curriculum-editor--loading {
+  gap: 12px;
+}
+
+.curriculum-skeleton__intro {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+
+.curriculum-skeleton__status {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.curriculum-skeleton__sections {
+  display: grid;
+  gap: 12px;
+}
+
+.curriculum-skeleton__section {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 14px;
+  background: var(--bg-card);
+}
+
+.curriculum-skeleton__section-heading,
+.curriculum-skeleton__actions,
+.curriculum-skeleton__lesson {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.curriculum-skeleton__actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.curriculum-skeleton__lessons {
+  display: grid;
+  gap: 8px;
+}
+
+.curriculum-skeleton__lesson {
+  min-height: 48px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  background: var(--bg-section-alt);
+}
+
+.curriculum-skeleton__shape {
+  display: block;
+  border-radius: 999px;
+  background: linear-gradient(
+    100deg,
+    var(--bg-section-alt) 25%,
+    var(--bg-surface) 50%,
+    var(--bg-section-alt) 75%
+  );
+  background-size: 200% 100%;
+  animation: curriculum-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.curriculum-skeleton__shape--description {
+  width: min(320px, 70vw);
+  height: 12px;
+}
+
+.curriculum-skeleton__shape--status {
+  width: 84px;
+  height: 10px;
+}
+
+.curriculum-skeleton__shape--header-button {
+  width: 104px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+}
+
+.curriculum-skeleton__shape--section-title {
+  width: min(260px, 55%);
+  height: 16px;
+}
+
+.curriculum-skeleton__shape--count {
+  width: 92px;
+  height: 11px;
+}
+
+.curriculum-skeleton__shape--button {
+  width: 92px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+}
+
+.curriculum-skeleton__shape--icon-button {
+  width: 38px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+}
+
+.curriculum-skeleton__shape--icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border-radius: 5px;
+}
+
+.curriculum-skeleton__shape--lesson-title {
+  height: 13px;
+  margin-right: auto;
+}
+
+.curriculum-skeleton__shape--lesson-title-1 {
+  width: 34%;
+}
+
+.curriculum-skeleton__shape--lesson-title-2 {
+  width: 48%;
+}
+
+.curriculum-skeleton__shape--lesson-title-3 {
+  width: 40%;
+}
+
+.curriculum-skeleton__shape--item-type {
+  width: 68px;
+  height: 10px;
+  flex: 0 0 68px;
+}
+
+.curriculum-skeleton__shape--add-content {
+  width: 114px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+}
+
+@keyframes curriculum-skeleton-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: -100% 0;
+  }
+}
+
 @media (max-width: 640px) {
   .curriculum-editor__error {
     align-items: flex-start;
@@ -349,5 +502,19 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .curriculum-skeleton__shape--button {
+    width: 78px;
+  }
+
+  .curriculum-skeleton__shape--item-type {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .curriculum-skeleton__shape {
+    animation: none;
   }
 }

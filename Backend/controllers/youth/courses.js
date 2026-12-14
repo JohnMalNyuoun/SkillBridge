@@ -4,6 +4,12 @@ const Application = require('../../models/Application');
 const posthog = require('../../config/posthog');
 const CourseEngagement = require('../../models/CourseEngagement');
 const { success, error } = require('../../utils/apiResponse');
+const {
+  serializeLearnerContentBlocks,
+  serializeLearnerCurriculum,
+  serializeLearnerCourseSummary,
+  serializeLearnerCourseDetail
+} = require('../../utils/learnerCourseSerializer');
 
 const listedCourseVisibility = {
   $or: [
@@ -17,20 +23,6 @@ const linkedCourseVisibility = {
     { visibility: { $exists: false } }
   ]
 };
-
-const learnerSafeContentBlocks = (blocks) => (Array.isArray(blocks) ? blocks : []).map((block) => {
-  if (block.type !== 'assessment') return block;
-  return {
-    ...block,
-    content: {
-      ...block.content,
-      questions: (block.content.questions || []).map((question) => {
-        const { correctAnswer, ...safeQuestion } = question;
-        return safeQuestion;
-      })
-    }
-  };
-});
 
 const ensureEngagement = async (courseId) => {
   let engagement = await CourseEngagement.findOne({ course: courseId });
@@ -71,7 +63,7 @@ const getAllCourses = async (req, res) => {
     }
 
     const courses = await Course.find(filter)
-      .select('+coverImage')
+      .select('title subtitle description category targetAudience gender location deliveryMode startDate endDate applicationDeadline totalSlots filledSlots createdAt estimatedDuration difficultyLevel language coverImage instructorInformation organisation')
       .populate('organisation', 'name type location logo')
       .sort({ createdAt: -1 });
 
@@ -87,12 +79,11 @@ const getAllCourses = async (req, res) => {
 
     const enrichedCourses = courses.map((courseDoc) => {
       const course = courseDoc.toObject();
-      course.coverImage = courseDoc.coverImage || null;
       const engagement = engagementMap[course._id.toString()];
       const reactions = engagement?.reactions || [];
       const comments = engagement?.comments || [];
 
-      course.engagement = {
+      const safeEngagement = {
         reactionsCount: reactions.length,
         commentsCount: comments.length,
         reactedByMe: reactions.some((userId) => userId.toString() === req.user.id),
@@ -104,14 +95,13 @@ const getAllCourses = async (req, res) => {
             text: comment.text,
             createdAt: comment.createdAt,
             user: {
-              _id: comment.user?._id,
               fullName: comment.user?.fullName || 'User',
               photo: comment.user?.photo || null
             }
           }))
       };
 
-      return course;
+      return serializeLearnerCourseSummary(course, safeEngagement);
     });
 
     return success(res, 200, 'Courses fetched', enrichedCourses);
@@ -152,33 +142,7 @@ const getCourseClassroom = async (req, res) => {
     }
 
     const learningProgress = application.learningProgress || {};
-    const curriculum = Array.isArray(course.curriculum)
-      ? course.curriculum.map((section) => ({
-        id: section.id,
-        order: section.order,
-        title: section.title,
-        description: section.description,
-        lessons: Array.isArray(section.lessons)
-          ? section.lessons.map((lesson) => {
-            const contentBlocks = learnerSafeContentBlocks(lesson.contentBlocks);
-            return {
-              id: lesson.id,
-              order: lesson.order,
-              title: lesson.title,
-              description: lesson.description,
-              videoUrl: lesson.videoUrl || null,
-              resources: Array.isArray(lesson.resources)
-                ? lesson.resources.map((resource) => ({
-                  title: resource.title,
-                  url: resource.url
-                }))
-                : [],
-              ...(contentBlocks.length > 0 ? { contentBlocks } : {})
-            };
-          })
-          : []
-      }))
-      : [];
+    const curriculum = serializeLearnerCurriculum(course.curriculum, { includeContent: true });
 
     return success(res, 200, 'Course classroom fetched', {
       course: {
@@ -213,10 +177,10 @@ const getCourseClassroom = async (req, res) => {
               lessonId: submission.lessonId,
               blockId: submission.blockId,
               status: submission.status,
-              score: submission.score ?? null,
-              feedback: submission.feedback || '',
+              score: submission.gradePublished ? (submission.score ?? null) : null,
+              feedback: submission.gradePublished ? (submission.feedback || '') : '',
               submittedAt: submission.submittedAt,
-              gradedAt: submission.gradedAt || null
+              gradedAt: submission.gradePublished ? (submission.gradedAt || null) : null
             }))
           }
           : {}),
@@ -241,29 +205,13 @@ const getCourse = async (req, res) => {
       $and: [linkedCourseVisibility]
     })
       .select('title subtitle description learningObjectives prerequisites estimatedDuration difficultyLevel language instructorInformation certificateAvailable category targetAudience ageMin ageMax gender location deliveryMode startDate endDate applicationDeadline totalSlots filledSlots applicationQuestions googleFormLink coverImage status curriculum')
-      .populate('organisation', 'name type location phoneNumber email logo');
+      .populate('organisation', 'name type location logo');
 
     if (!courseDocument) {
       return error(res, 404, 'Course not found');
     }
 
-    const course = courseDocument.toObject();
-    course.curriculum = (Array.isArray(course.curriculum) ? course.curriculum : [])
-      .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
-      .map((section) => ({
-        id: section.id,
-        order: section.order,
-        title: section.title,
-        description: section.description,
-        lessons: (Array.isArray(section.lessons) ? section.lessons : [])
-          .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
-          .map((lesson) => ({
-            id: lesson.id,
-            order: lesson.order,
-            title: lesson.title,
-            description: lesson.description
-          }))
-      }));
+    const course = serializeLearnerCourseDetail(courseDocument.toObject());
 
     posthog.capture({
       distinctId: req.user.id.toString(),
@@ -319,7 +267,6 @@ const getCourseEngagement = async (req, res) => {
           text: comment.text,
           createdAt: comment.createdAt,
           user: {
-            _id: comment.user?._id,
             fullName: comment.user?.fullName || 'User',
             photo: comment.user?.photo || null
           }
@@ -412,7 +359,6 @@ const addCourseComment = async (req, res) => {
         text: latestComment.text,
         createdAt: latestComment.createdAt,
         user: {
-          _id: latestComment.user?._id,
           fullName: latestComment.user?.fullName || 'User',
           photo: latestComment.user?.photo || null
         }
@@ -430,5 +376,5 @@ module.exports = {
   getCourseEngagement,
   toggleCourseReaction,
   addCourseComment,
-  learnerSafeContentBlocks
+  learnerSafeContentBlocks: serializeLearnerContentBlocks
 };

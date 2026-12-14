@@ -139,6 +139,11 @@ const courseLessonSchema = new mongoose.Schema({
       message: 'Order must be a non-negative integer.'
     }
   },
+  itemType: {
+    type: String,
+    enum: ['lesson', 'assignment', 'quiz', 'reading', 'video', 'resource'],
+    default: 'lesson'
+  },
   title: {
     type: String,
     required: true,
@@ -403,7 +408,7 @@ const courseSchema = new mongoose.Schema({
   // Status
   status: {
     type: String,
-    enum: ['draft', 'published', 'closed', 'cancelled'],
+    enum: ['draft', 'published', 'closed', 'archived', 'cancelled'],
     default: 'draft'
   },
   isFeatured: {

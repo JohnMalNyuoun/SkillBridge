@@ -30,16 +30,34 @@ const RichTextEditor = ({ content, onChange, disabled = false }) => {
   if (!editor) return null;
 
   const applyLink = () => {
+    const hasSelectedText = !editor.state.selection.empty;
     const enteredUrl = window.prompt('Enter an HTTPS link');
     if (!enteredUrl) return;
     try {
-      const parsedUrl = new URL(enteredUrl);
-      if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) {
+      const value = enteredUrl.trim();
+      const candidate = /^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`;
+      const parsedUrl = new URL(candidate);
+      if (
+        parsedUrl.protocol !== 'https:'
+        || !parsedUrl.hostname
+        || parsedUrl.username
+        || parsedUrl.password
+      ) {
         setLinkError('Links must use HTTPS and cannot include credentials.');
         return;
       }
       setLinkError('');
-      editor.chain().focus().setLink({ href: parsedUrl.toString() }).run();
+      const href = parsedUrl.toString();
+      const chain = editor.chain().focus();
+      if (hasSelectedText) {
+        chain.setLink({ href }).run();
+      } else {
+        chain.insertContent({
+          type: 'text',
+          text: href,
+          marks: [{ type: 'link', attrs: { href } }]
+        }).run();
+      }
     } catch {
       setLinkError('Enter a valid HTTPS link.');
     }

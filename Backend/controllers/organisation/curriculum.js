@@ -33,9 +33,11 @@ const validateSectionBody = (body, creating) => {
   return null;
 };
 
+const curriculumItemTypes = new Set(['lesson', 'assignment', 'quiz', 'reading', 'video', 'resource']);
+
 const validateLessonBody = (body, creating) => {
-  if (!hasOnlyKeys(body, ['title', 'description', 'videoUrl', 'resources', 'contentBlocks'])) {
-    return 'Provide only title, description, videoUrl, resources, and contentBlocks.';
+  if (!hasOnlyKeys(body, ['title', 'description', 'videoUrl', 'resources', 'contentBlocks', 'itemType'])) {
+    return 'Provide only title, description, videoUrl, resources, contentBlocks, and itemType.';
   }
   if (creating && typeof body.title !== 'string') {
     return 'A lesson title is required.';
@@ -48,6 +50,9 @@ const validateLessonBody = (body, creating) => {
   }
   if (body.description !== undefined && body.description !== null && typeof body.description !== 'string') {
     return 'Lesson description must be a string.';
+  }
+  if (body.itemType !== undefined && !curriculumItemTypes.has(body.itemType)) {
+    return 'Unsupported curriculum item type.';
   }
   if (body.videoUrl !== undefined && body.videoUrl !== null && typeof body.videoUrl !== 'string') {
     return 'Video URL must be a string.';
@@ -72,14 +77,23 @@ const validateLessonBody = (body, creating) => {
     return 'Resources must contain only string title and URL values.';
   }
   if (body.contentBlocks !== undefined && !validateContentBlocks(body.contentBlocks)) {
-    return 'Content blocks contain an unsupported type or invalid content.';
+    if (Array.isArray(body.contentBlocks)) {
+      const invalidIndex = body.contentBlocks.findIndex((block) => !validateContentBlocks([block]));
+      if (invalidIndex !== -1) {
+        const blockType = typeof body.contentBlocks[invalidIndex]?.type === 'string'
+          ? body.contentBlocks[invalidIndex].type
+          : 'unknown';
+        return `Content block ${invalidIndex + 1} (${blockType}) has an unsupported type or invalid content.`;
+      }
+    }
+    return 'Content blocks must have unique identifiers and order positions.';
   }
   return null;
 };
 
-const normalizeContentBlocks = (blocks) => blocks.map((block, order) => ({
+const normalizeContentBlocks = (blocks, preserveIds = true) => blocks.map((block, order) => ({
   ...block,
-  id: block.id || new mongoose.Types.ObjectId().toString(),
+  id: preserveIds && block.id ? block.id : new mongoose.Types.ObjectId().toString(),
   order,
   version: 1,
   content: block.type === 'assessment'
@@ -87,7 +101,7 @@ const normalizeContentBlocks = (blocks) => blocks.map((block, order) => ({
       ...block.content,
       questions: (block.content.questions || []).map((question) => ({
         ...question,
-        id: question.id || new mongoose.Types.ObjectId().toString()
+        id: preserveIds && question.id ? question.id : new mongoose.Types.ObjectId().toString()
       }))
     }
     : block.content
@@ -191,6 +205,7 @@ const applyCurriculumSnapshot = (course, snapshot) => {
 
       lesson.order = lessonData.order;
       lesson.title = lessonData.title;
+      lesson.itemType = lessonData.itemType || 'lesson';
       lesson.description = lessonData.description;
       lesson.videoUrl = lessonData.videoUrl;
       lesson.resources = lessonData.resources;
@@ -348,7 +363,7 @@ const createLesson = withAuthorizedCourse(async (req, res, course) => {
       ...req.body,
       ...(req.body.contentBlocks === undefined
         ? {}
-        : { contentBlocks: normalizeContentBlocks(req.body.contentBlocks) }),
+        : { contentBlocks: normalizeContentBlocks(req.body.contentBlocks, false) }),
       order: nextOrder(candidateSection.lessons)
     };
     candidateSection.lessons.push(lessonData);
@@ -461,6 +476,35 @@ const reorderLessons = withAuthorizedCourse(async (req, res, course) => {
   }, 'Curriculum lessons reordered.');
 }, true);
 
+const moveLessonToSection = withAuthorizedCourse(async (req, res, course) => {
+  if (!hasOnlyKeys(req.body, ['sectionId', 'order'])
+    || !mongoose.isObjectIdOrHexString(req.body?.sectionId)
+    || (req.body.order !== undefined && (!Number.isInteger(req.body.order) || req.body.order < 0))) {
+    return error(res, 400, 'Provide a valid destination sectionId and optional order.');
+  }
+  const sourceSection = (course.curriculum || []).find((section) => (
+    (section.lessons || []).some((lesson) => lesson.id === req.params.lessonId)
+  ));
+  if (!sourceSection || !mongoose.isObjectIdOrHexString(req.params.lessonId)) {
+    return error(res, 404, 'Curriculum item not found.');
+  }
+  const destinationSection = loadSection(course, req.body.sectionId, res);
+  if (!destinationSection) return;
+
+  return persistCurriculum(course, res, (candidateCourse) => {
+    const source = candidateCourse.curriculum.find((section) => section.id === sourceSection.id);
+    const destination = candidateCourse.curriculum.find((section) => section.id === destinationSection.id);
+    const sourceIndex = source.lessons.findIndex((lesson) => lesson.id === req.params.lessonId);
+    const [storedItem] = source.lessons.splice(sourceIndex, 1);
+    const item = storedItem.toObject({ depopulate: true });
+    const order = Math.min(req.body.order ?? destination.lessons.length, destination.lessons.length);
+    destination.lessons.splice(order, 0, item);
+    source.lessons.forEach((lesson, index) => { lesson.order = index; });
+    destination.lessons.forEach((lesson, index) => { lesson.order = index; });
+    return item;
+  }, 'Curriculum item moved.');
+}, true);
+
 module.exports = {
   getCurriculum,
   createSection,
@@ -470,5 +514,6 @@ module.exports = {
   updateLesson,
   deleteLesson,
   reorderSections,
-  reorderLessons
+  reorderLessons,
+  moveLessonToSection
 };

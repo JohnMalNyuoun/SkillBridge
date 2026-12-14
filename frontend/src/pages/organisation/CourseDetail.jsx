@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
-import Loader from '../../components/common/Loader';
 import ShareButton from '../../components/common/ShareButton';
 import CurriculumEditor from '../../components/CurriculumEditor';
 import CourseAssessmentReview from '../../components/CourseAssessmentReview';
 import { getOrgCourse } from '../../services/courseService';
 import { resolveImageUrl } from '../../utils/imageUrl';
 import useAuth from '../../hooks/useAuth';
+import './CourseLoadingSkeletons.css';
 
-const OrgCourseDetail = () => {
+const OrgCourseDetail = ({ preview = false }) => {
   const navigate = useNavigate();
   const { id } = useParams();
   const { user } = useAuth();
@@ -33,7 +33,59 @@ const OrgCourseDetail = () => {
     fetchCourse();
   }, [id]);
 
-  if (loading) return <Loader />;
+  if (loading) {
+    return (
+      <div aria-busy="true" className="fh-page course-detail-skeleton">
+        <Navbar />
+        <div className="fh-section-head">
+          <div className="course-detail-skeleton__intro">
+            <span className="course-skeleton__shape course-skeleton__shape--back" />
+            <span className="course-skeleton__shape course-skeleton__shape--page-title" />
+            <span className="course-skeleton__shape course-skeleton__shape--subtitle" />
+          </div>
+        </div>
+        <div className="fh-container course-detail-skeleton__content">
+          <span className="course-skeleton__shape course-skeleton__shape--cover" />
+          <div className="course-detail-skeleton__title-row">
+            <span className="course-skeleton__shape course-skeleton__shape--course-title" />
+            <span className="course-skeleton__shape course-skeleton__shape--status" />
+          </div>
+          <div className="course-detail-skeleton__description">
+            <span className="course-skeleton__shape" />
+            <span className="course-skeleton__shape" />
+            <span className="course-skeleton__shape course-skeleton__shape--description-short" />
+          </div>
+          <div className="course-detail-skeleton__metadata">
+            {Array.from({ length: 8 }, (_value, index) => (
+              <div className="course-detail-skeleton__metadata-row" key={index}>
+                <span className="course-skeleton__shape course-skeleton__shape--metadata-label" />
+                <span className="course-skeleton__shape course-skeleton__shape--metadata-value" />
+              </div>
+            ))}
+          </div>
+          <div className="course-detail-skeleton__curriculum">
+            <span className="course-skeleton__shape course-skeleton__shape--section-title" />
+            {[3, 2].map((itemCount, sectionIndex) => (
+              <div className="course-detail-skeleton__module" key={sectionIndex}>
+                <div className="course-detail-skeleton__module-heading">
+                  <span className="course-skeleton__shape course-skeleton__shape--module-title" />
+                  <span className="course-skeleton__shape course-skeleton__shape--metadata-label" />
+                </div>
+                {Array.from({ length: itemCount }, (_value, itemIndex) => (
+                  <div className="course-detail-skeleton__lesson" key={itemIndex}>
+                    <span className="course-skeleton__shape course-skeleton__shape--lesson-icon" />
+                    <span className={`course-skeleton__shape course-skeleton__shape--lesson-title-${itemIndex + 1}`} />
+                    <span className="course-skeleton__shape course-skeleton__shape--lesson-type" />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          <p className="course-detail-skeleton__status" role="status">Loading course details…</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fh-page">
@@ -58,10 +110,10 @@ const OrgCourseDetail = () => {
             Back to Courses
           </button>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '4px' }}>
-            Course Details
+            {preview ? 'Course Preview' : 'Course Details'}
           </h1>
           <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-            View all details of your posted course.
+            {preview ? 'Preview the course exactly as a learner would see its public structure.' : 'View all details of your posted course.'}
           </p>
         </div>
       </div>
@@ -116,6 +168,40 @@ const OrgCourseDetail = () => {
               {course.description}
             </p>
 
+            {preview && (
+              <section style={{ border: '1px solid var(--border-color)', borderRadius: '12px', padding: '16px', background: 'var(--bg-card)' }}>
+                <h3 style={{ color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 800, marginBottom: '10px' }}>
+                  Course structure
+                </h3>
+                {Array.isArray(course.curriculum) && course.curriculum.length > 0 ? (
+                  <div style={{ display: 'grid', gap: '12px' }}>
+                    {[...course.curriculum]
+                      .sort((a, b) => (a.order || 0) - (b.order || 0))
+                      .map((section, sectionIndex) => (
+                        <article key={section.id} style={{ borderTop: sectionIndex ? '1px solid var(--border-color)' : 'none', paddingTop: sectionIndex ? '12px' : 0 }}>
+                          <h4 style={{ color: 'var(--text-primary)', fontSize: '0.92rem', marginBottom: '6px' }}>
+                            {sectionIndex + 1}. {section.title}
+                          </h4>
+                          {section.description && <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginBottom: '6px' }}>{section.description}</p>}
+                          <ol style={{ margin: 0, paddingLeft: '20px', display: 'grid', gap: '4px' }}>
+                            {[...(section.lessons || [])]
+                              .sort((a, b) => (a.order || 0) - (b.order || 0))
+                              .map((lesson) => (
+                                <li key={lesson.id} style={{ color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
+                                  {lesson.title}
+                                  {lesson.description ? ` — ${lesson.description}` : ''}
+                                </li>
+                              ))}
+                          </ol>
+                        </article>
+                      ))}
+                  </div>
+                ) : (
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>No curriculum lessons have been added yet.</p>
+                )}
+              </section>
+            )}
+
             <div style={{ display: 'grid', gap: '8px', borderTop: '1px solid var(--border-color)', paddingTop: '12px' }}>
               {[
                 ['Category', course.category || 'N/A'],
@@ -151,7 +237,7 @@ const OrgCourseDetail = () => {
               </div>
             )}
 
-            {canManageCurriculum && (
+            {!preview && canManageCurriculum && (
               <CurriculumEditor
                 key={course._id}
                 courseId={course._id}
@@ -159,7 +245,7 @@ const OrgCourseDetail = () => {
               />
             )}
 
-            {canManageCurriculum && (
+            {!preview && canManageCurriculum && (
               <CourseAssessmentReview courseId={course._id} />
             )}
 
@@ -178,6 +264,22 @@ const OrgCourseDetail = () => {
               >
                 Back
               </Link>
+              {preview && (
+                <Link
+                  to={`/org/courses/${course._id}`}
+                  style={{
+                    background: 'var(--fb-blue)',
+                    color: 'var(--text-on-primary)',
+                    borderRadius: '999px',
+                    padding: '8px 14px',
+                    fontSize: '0.84rem',
+                    fontWeight: 800,
+                    textDecoration: 'none'
+                  }}
+                >
+                  Return to Editor
+                </Link>
+              )}
               {user?.role === 'organisation' && course.status !== 'published' && (
                 <Link
                   to={`/org/courses/${course._id}/edit`}

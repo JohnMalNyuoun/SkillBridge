@@ -5,6 +5,7 @@ const Course = require('../models/course');
 const GroupChat = require('../models/GroupChat');
 const User = require('../models/Users');
 const Organisation = require('../models/Organisation');
+const RefreshSession = require('../models/RefreshSession');
 const {
   getOrgDashboard,
   createOrgMember,
@@ -169,13 +170,16 @@ test('org admin updates only a member belonging to their organization', async ()
     email: 'member@example.com',
     role: 'staff',
     isSuspended: false,
+    tokenVersion: 0,
     async save() {}
   };
   let query;
+  const originalUpdateMany = RefreshSession.updateMany;
   User.findOne = async (filter) => {
     query = filter;
     return member;
   };
+  RefreshSession.updateMany = async () => ({ modifiedCount: 0 });
 
   const res = makeResponse();
   try {
@@ -186,12 +190,14 @@ test('org admin updates only a member belonging to their organization', async ()
     }, res);
   } finally {
     User.findOne = originalFindOne;
+    RefreshSession.updateMany = originalUpdateMany;
   }
 
   assert.equal(query.createdByOrg, 'organization-id');
   assert.deepEqual(query.role, { $in: ['staff', 'trainee'] });
   assert.equal(member.role, 'trainee');
   assert.equal(member.isSuspended, true);
+  assert.equal(member.tokenVersion, 1);
   assert.equal(res.statusCode, 200);
 });
 

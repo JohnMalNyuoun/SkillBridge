@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Course = require('../../models/course');
 const GroupChat = require('../../models/GroupChat');
 const User = require('../../models/Users');
+const { revokeAccountSessions } = require('../../services/authSessionService');
 const { success, error } = require('../../utils/apiResponse');
 
 const memberRoles = ['staff', 'trainee'];
@@ -144,8 +145,16 @@ const updateOrgMember = async (req, res) => {
       return error(res, 404, 'Organisation member not found.');
     }
 
+    const securityStateChanged = (
+      (hasRole && member.role !== role)
+      || (hasSuspension && member.isSuspended !== isSuspended)
+    );
     if (hasRole) member.role = role;
     if (hasSuspension) member.isSuspended = isSuspended;
+    if (securityStateChanged) {
+      await revokeAccountSessions(member._id, 'User');
+      member.tokenVersion = (member.tokenVersion || 0) + 1;
+    }
     await member.save();
 
     return success(res, 200, 'Organisation member updated.', {

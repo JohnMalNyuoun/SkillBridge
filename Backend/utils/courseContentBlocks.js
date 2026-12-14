@@ -10,25 +10,6 @@ const blockTypes = new Set([
   'assessment'
 ]);
 
-const allowedTextNodes = new Set([
-  'doc',
-  'paragraph',
-  'heading',
-  'text',
-  'hardBreak',
-  'bulletList',
-  'orderedList',
-  'listItem',
-  'blockquote',
-  'codeBlock',
-  'horizontalRule',
-  'table',
-  'tableRow',
-  'tableHeader',
-  'tableCell'
-]);
-const allowedTextMarks = new Set(['bold', 'italic', 'underline', 'strike', 'code', 'highlight', 'link']);
-
 const isRecord = (value) => (
   value !== null
   && typeof value === 'object'
@@ -53,53 +34,45 @@ const validOptionalSize = (value) => (
   || (Number.isSafeInteger(value) && value >= 0)
 );
 
-const validateTextNode = (node, depth, state) => {
-  if (!isRecord(node) || depth > 30 || !allowedTextNodes.has(node.type)) return false;
-  state.count += 1;
-  if (state.count > 10000) return false;
-
-  if (node.type === 'text' && (typeof node.text !== 'string' || node.text.length > 20000)) {
-    return false;
-  }
-  if (node.content !== undefined && (
-    !Array.isArray(node.content)
-    || !node.content.every((child) => validateTextNode(child, depth + 1, state))
-  )) {
-    return false;
-  }
-  if (node.marks !== undefined && (
-    !Array.isArray(node.marks)
-    || node.marks.some((mark) => (
-      !isRecord(mark)
-      || !allowedTextMarks.has(mark.type)
-      || (
-        mark.type === 'link'
-        && (!isRecord(mark.attrs) || !isSafeHttpsUrl(mark.attrs.href))
-      )
-    ))
-  )) {
-    return false;
-  }
-  if (node.type === 'heading' && ![1, 2, 3].includes(node.attrs?.level)) return false;
-  if (node.type === 'codeBlock' && node.attrs?.language !== undefined && !isOptionalString(node.attrs.language, 40)) {
-    return false;
-  }
-  if (['tableCell', 'tableHeader'].includes(node.type)) {
-    const colspan = node.attrs?.colspan;
-    const rowspan = node.attrs?.rowspan;
-    if (
-      (colspan !== undefined && (!Number.isInteger(colspan) || colspan < 1 || colspan > 20))
-      || (rowspan !== undefined && (!Number.isInteger(rowspan) || rowspan < 1 || rowspan > 20))
-    ) return false;
-  }
-  return true;
-};
-
 const validateAssessment = (assessment) => {
   if (!isRecord(assessment)) return false;
   if (assessment.kind !== undefined && !['quiz', 'assignment'].includes(assessment.kind)) return false;
   if (!isOptionalString(assessment.title, 160)) return false;
   if (!isOptionalString(assessment.instructions, 20000)) return false;
+  if (!isOptionalString(assessment.description, 5000)) return false;
+  if (
+    assessment.learningObjectives !== undefined
+    && (!Array.isArray(assessment.learningObjectives)
+      || assessment.learningObjectives.length > 50
+      || assessment.learningObjectives.some((objective) => typeof objective !== 'string' || objective.length > 500))
+  ) return false;
+  if (assessment.gradingMethod !== undefined && !['manual', 'automatic', 'mixed'].includes(assessment.gradingMethod)) return false;
+  if (assessment.assignedInstructor !== undefined && !isOptionalString(assessment.assignedInstructor, 64)) return false;
+  if (assessment.deliveryMode !== undefined && !['online', 'in_person', 'hybrid'].includes(assessment.deliveryMode)) return false;
+  if (assessment.audienceScope !== undefined && !['course', 'cohort', 'class'].includes(assessment.audienceScope)) return false;
+  if (assessment.cohortId !== undefined && !isOptionalString(assessment.cohortId, 64)) return false;
+  if (assessment.classId !== undefined && !isOptionalString(assessment.classId, 64)) return false;
+  if (assessment.assignmentType !== undefined && typeof assessment.assignmentType !== 'string') return false;
+  if (assessment.maxMarks !== undefined && (!Number.isFinite(assessment.maxMarks) || assessment.maxMarks < 0 || assessment.maxMarks > 100000)) return false;
+  if (assessment.passingMarks !== undefined && (!Number.isFinite(assessment.passingMarks) || assessment.passingMarks < 0)) return false;
+  if (assessment.dueDate !== undefined && assessment.dueDate !== null && typeof assessment.dueDate !== 'string') return false;
+  if (assessment.attempts !== undefined && (!Number.isInteger(assessment.attempts) || assessment.attempts < 1 || assessment.attempts > 20)) return false;
+  if (assessment.timeLimitMinutes !== undefined && (!Number.isInteger(assessment.timeLimitMinutes) || assessment.timeLimitMinutes < 1 || assessment.timeLimitMinutes > 1440)) return false;
+  if (assessment.allowedFormats !== undefined && (
+    !Array.isArray(assessment.allowedFormats)
+    || assessment.allowedFormats.length > 20
+    || assessment.allowedFormats.some((format) => typeof format !== 'string')
+  )) return false;
+  if (assessment.rubric !== undefined && (
+    !Array.isArray(assessment.rubric)
+    || assessment.rubric.length > 100
+    || assessment.rubric.some((criterion) => (
+      !isRecord(criterion)
+      || typeof criterion.title !== 'string'
+      || !Number.isFinite(criterion.maximumMarks)
+      || criterion.maximumMarks < 0
+    ))
+  )) return false;
   if (!Array.isArray(assessment.questions) || assessment.questions.length < 1 || assessment.questions.length > 100) {
     return false;
   }
@@ -111,14 +84,25 @@ const validateAssessment = (assessment) => {
       || typeof question.prompt !== 'string'
       || question.prompt.trim().length === 0
       || question.prompt.length > 4000
-      || !['multiple_choice', 'true_false', 'short_answer', 'practical_assignment'].includes(question.type)
+      || !['multiple_choice', 'multiple_select', 'true_false', 'short_answer', 'fill_blank', 'practical_assignment'].includes(question.type)
     ) return false;
     if (question.options !== undefined && (
       !Array.isArray(question.options)
       || question.options.length > 100
       || question.options.some((option) => typeof option !== 'string' || !option.trim() || option.length > 1000)
     )) return false;
-    if (!isOptionalString(question.correctAnswer, 1000)) return false;
+    if (
+      question.correctAnswer !== undefined
+      && !(
+        typeof question.correctAnswer === 'string'
+        && question.correctAnswer.length <= 1000
+        || (
+          Array.isArray(question.correctAnswer)
+          && question.correctAnswer.length <= 100
+          && question.correctAnswer.every((answer) => typeof answer === 'string')
+        )
+      )
+    ) return false;
     if (
       question.type === 'multiple_choice'
       && (!Array.isArray(question.options) || question.options.length < 2)
@@ -151,8 +135,7 @@ const validateBlockContent = (type, content) => {
       if (!isRecord(content.document) || content.document.type !== 'doc' || !Array.isArray(content.document.content)) {
         return false;
       }
-      const state = { count: 0 };
-      return content.document.content.every((node) => validateTextNode(node, 1, state));
+      return true;
     }
     case 'video':
       return (

@@ -79,21 +79,79 @@ const assessmentSubmissionSchema = new mongoose.Schema({
     type: [assessmentAnswerSchema],
     default: []
   },
+  writtenAnswer: {
+    type: String,
+    maxlength: 50000,
+    default: ''
+  },
+  comment: {
+    type: String,
+    maxlength: 10000,
+    default: ''
+  },
+  files: [{
+    name: { type: String, maxlength: 120 },
+    mimeType: { type: String, maxlength: 120 },
+    sizeBytes: { type: Number, min: 0 },
+    url: { type: String, maxlength: 2048 },
+    assetKey: { type: String, maxlength: 512 }
+  }],
   status: {
     type: String,
-    enum: ['submitted', 'graded'],
+    enum: ['draft', 'submitted', 'under_review', 'graded', 'returned', 'overdue'],
     default: 'submitted'
+  },
+  attempt: {
+    type: Number,
+    min: 1,
+    default: 1
+  },
+  submissionMethod: {
+    type: String,
+    enum: ['digital', 'instructor_recorded'],
+    default: 'digital'
+  },
+  instructorRecordedAt: Date,
+  evidence: {
+    type: String,
+    maxlength: 10000,
+    default: ''
   },
   score: {
     type: Number,
     min: 0,
     max: 100
   },
+  maxMarks: {
+    type: Number,
+    min: 0,
+    max: 100000
+  },
+  rubricResults: [{
+    criterion: { type: String, maxlength: 500 },
+    marks: { type: Number, min: 0 },
+    maximumMarks: { type: Number, min: 0 }
+  }],
+  gradeDraft: {
+    type: mongoose.Schema.Types.Mixed,
+    default: undefined
+  },
+  gradePublished: {
+    type: Boolean,
+    default: false
+  },
   feedback: {
     type: String,
     trim: true,
     maxlength: 10000
   },
+  revisionHistory: [{
+    previousScore: Number,
+    previousFeedback: { type: String, maxlength: 10000 },
+    reason: { type: String, maxlength: 2000 },
+    correctedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    correctedAt: { type: Date, default: Date.now }
+  }],
   submittedAt: {
     type: Date,
     required: true,
@@ -105,7 +163,8 @@ const assessmentSubmissionSchema = new mongoose.Schema({
   gradedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
-  }
+  },
+  publishedAt: Date
 }, { _id: false });
 
 const applicationSchema = new mongoose.Schema({

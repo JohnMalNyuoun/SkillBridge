@@ -164,6 +164,64 @@ test('accepted learner receives safe course curriculum and only their saved prog
   assert.equal('internalAdminNotes' in res.body.data.course, false);
 });
 
+test('classroom exposes assessment prompts but not answer keys or private grading configuration', async () => {
+  const { res } = await runClassroomRequest({
+    application: acceptedApplication(),
+    course: classroomCourse({
+      curriculum: [{
+        id: 'eeeeeeeeeeeeeeeeeeeeeeee',
+        order: 0,
+        title: 'Assessments',
+        lessons: [{
+          id: lessonId,
+          order: 0,
+          title: 'Knowledge check',
+          contentBlocks: [{
+            id: 'ffffffffffffffffffffffff',
+            order: 0,
+            version: 1,
+            type: 'assessment',
+            content: {
+              kind: 'quiz',
+              title: 'Public health quiz',
+              instructions: 'Choose the best answer.',
+              maxMarks: 10,
+              dueDate: '2027-01-01T00:00:00.000Z',
+              allowedFormats: ['written'],
+              gradingMethod: 'manual',
+              assignedInstructor: 'private-instructor-id',
+              rubric: [{ title: 'Internal rubric', maximumMarks: 10 }],
+              privateAssessmentNote: 'Do not expose',
+              questions: [{
+                id: '111111111111111111111111',
+                prompt: 'What is public health?',
+                type: 'multiple_choice',
+                options: ['A', 'B'],
+                points: 10,
+                correctAnswer: 'A',
+                internalAnswerNote: 'Private'
+              }]
+            }
+          }]
+        }]
+      }]
+    })
+  });
+
+  assert.equal(res.statusCode, 200);
+  const block = res.body.data.course.curriculum[0].lessons[0].contentBlocks[0];
+  assert.equal(block.content.questions[0].prompt, 'What is public health?');
+  assert.deepEqual(block.content.questions[0].options, ['A', 'B']);
+  assert.equal(block.content.questions[0].correctAnswer, undefined);
+  assert.equal(block.content.questions[0].internalAnswerNote, undefined);
+  assert.equal(block.content.maxMarks, 10);
+  assert.deepEqual(block.content.allowedFormats, ['written']);
+  assert.equal(block.content.assignedInstructor, undefined);
+  assert.equal(block.content.gradingMethod, undefined);
+  assert.equal(block.content.rubric, undefined);
+  assert.equal(block.content.privateAssessmentNote, undefined);
+});
+
 test('another learner application cannot grant access', async () => {
   const { res, calls } = await runClassroomRequest({
     application: acceptedApplication({ youth: otherLearnerId }),

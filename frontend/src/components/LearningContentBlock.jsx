@@ -5,11 +5,24 @@ import {
 } from '../services/courseService';
 import './LearningContentBlock.css';
 
+const isSafeHttpsLink = (href) => {
+  if (typeof href !== 'string') return false;
+  try {
+    const parsed = new URL(href);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+};
+
 const renderTextNode = (node, key) => {
   if (!node) return null;
-  const children = (node.content || []).map((child, index) => renderTextNode(child, `${key}-${index}`));
+  const children = (Array.isArray(node.content) ? node.content : [])
+    .map((child, index) => renderTextNode(child, `${key}-${index}`));
   if (node.type === 'text') {
-    return (node.marks || []).reduce((value, mark, index) => {
+    if (typeof node.text !== 'string') return null;
+    return (Array.isArray(node.marks) ? node.marks : []).reduce((value, mark, index) => {
+      if (!mark || typeof mark !== 'object') return value;
       const markTypes = {
         bold: 'strong',
         italic: 'em',
@@ -19,6 +32,7 @@ const renderTextNode = (node, key) => {
         highlight: 'mark'
       };
       if (mark.type === 'link') {
+        if (!isSafeHttpsLink(mark.attrs?.href)) return value;
         return createElement('a', {
           href: mark.attrs.href,
           key: `${key}-mark-${index}`,
@@ -48,8 +62,12 @@ const renderTextNode = (node, key) => {
     tableHeader: 'th',
     tableCell: 'td'
   };
-  const tag = nodeTypes[node.type];
-  if (!tag) return null;
+  const headingLevel = Number.isInteger(node.attrs?.level)
+    ? Math.max(1, Math.min(6, node.attrs.level))
+    : 2;
+  const tag = node.type === 'heading'
+    ? `h${headingLevel}`
+    : (nodeTypes[node.type] || 'div');
   if (node.type === 'codeBlock') {
     return createElement(tag, { key }, createElement('code', null, children));
   }
@@ -107,6 +125,8 @@ const MediaContent = ({ block, courseId }) => {
 
 const AssessmentContent = ({ block, courseId, lessonId, submission, onSubmitted }) => {
   const [answers, setAnswers] = useState({});
+  const [writtenAnswer, setWrittenAnswer] = useState('');
+  const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -114,8 +134,27 @@ const AssessmentContent = ({ block, courseId, lessonId, submission, onSubmitted 
     setAnswers((current) => ({ ...current, [questionId]: answer }));
   };
 
+  const saveDraft = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await submitCourseAssessment(
+        courseId,
+        lessonId,
+        block.id,
+        [],
+        { writtenAnswer, comment, submit: false }
+      );
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Submission draft could not be saved.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!window.confirm('Submit this assessment now? You may not be able to edit it afterward.')) return;
     setBusy(true);
     setError('');
     try {
@@ -123,10 +162,11 @@ const AssessmentContent = ({ block, courseId, lessonId, submission, onSubmitted 
         courseId,
         lessonId,
         block.id,
-        block.content.questions.map((question) => ({
+        (block.content.kind === 'assignment' ? [] : block.content.questions).map((question) => ({
           questionId: question.id,
           answer: answers[question.id] || ''
-        }))
+        })),
+        { writtenAnswer, comment, submit: true }
       );
       onSubmitted({
         ...response.data,
@@ -144,15 +184,49 @@ const AssessmentContent = ({ block, courseId, lessonId, submission, onSubmitted 
     <section className="learning-block__assessment">
       <h3>{block.content.title || 'Assessment'}</h3>
       {block.content.instructions && <p>{block.content.instructions}</p>}
+      {block.content.kind === 'assignment' && (
+        <dl className="learning-assignment-details">
+          <div><dt>Maximum marks</dt><dd>{block.content.maxMarks || 100}</dd></div>
+          {block.content.dueDate && (
+            <div><dt>Due date</dt><dd>{new Date(block.content.dueDate).toLocaleString()}</dd></div>
+          )}
+          {block.content.allowedFormats?.length > 0 && (
+            <div><dt>Accepted formats</dt><dd>{block.content.allowedFormats.join(', ')}</dd></div>
+          )}
+        </dl>
+      )}
       {submission ? (
         <p className="learning-block__submission" role="status">
-          Submission {submission.status}
+          Submission {submission.status === 'submitted' ? 'Submitted' : submission.status}
           {submission.score !== null && submission.score !== undefined ? ` - Score: ${submission.score}%` : ''}
           {submission.feedback ? ` - ${submission.feedback}` : ''}
         </p>
       ) : (
         <form onSubmit={handleSubmit}>
-          {(block.content.questions || []).map((question, index) => (
+          {block.content.kind === 'assignment' && (
+            <>
+              <label>
+                Written answer
+                <textarea
+                  maxLength={50000}
+                  onChange={(event) => setWrittenAnswer(event.target.value)}
+                    required
+                  rows={8}
+                  value={writtenAnswer}
+                />
+              </label>
+              <label>
+                Student comment
+                <textarea
+                  maxLength={10000}
+                  onChange={(event) => setComment(event.target.value)}
+                  rows={3}
+                  value={comment}
+                />
+              </label>
+            </>
+          )}
+          {(block.content.kind === 'assignment' ? [] : (block.content.questions || [])).map((question, index) => (
             <fieldset className="learning-block__question" key={question.id}>
               <legend>{index + 1}. {question.prompt}</legend>
               {question.type === 'multiple_choice' && (question.options || []).map((option, optionIndex) => (
@@ -163,6 +237,26 @@ const AssessmentContent = ({ block, courseId, lessonId, submission, onSubmitted 
                     onChange={() => updateAnswer(question.id, option)}
                     required
                     type="radio"
+                    value={option}
+                  />
+                  {option}
+                </label>
+              ))}
+              {question.type === 'multiple_select' && (question.options || []).map((option, optionIndex) => (
+                <label key={`${question.id}-${optionIndex}`}>
+                  <input
+                    checked={(answers[question.id] || []).includes(option)}
+                    name={question.id}
+                    onChange={(event) => {
+                      const current = Array.isArray(answers[question.id]) ? answers[question.id] : [];
+                      updateAnswer(
+                        question.id,
+                        event.target.checked
+                          ? [...current, option]
+                          : current.filter((item) => item !== option)
+                      );
+                    }}
+                    type="checkbox"
                     value={option}
                   />
                   {option}
@@ -181,7 +275,7 @@ const AssessmentContent = ({ block, courseId, lessonId, submission, onSubmitted 
                   {answer === 'true' ? 'True' : 'False'}
                 </label>
               ))}
-              {['short_answer', 'practical_assignment'].includes(question.type) && (
+              {['short_answer', 'fill_blank', 'practical_assignment'].includes(question.type) && (
                 <textarea
                   maxLength={10000}
                   onChange={(event) => updateAnswer(question.id, event.target.value)}
@@ -193,9 +287,21 @@ const AssessmentContent = ({ block, courseId, lessonId, submission, onSubmitted 
             </fieldset>
           ))}
           {error && <p className="learning-block__error" role="alert">{error}</p>}
-          <button className="learning-button" disabled={busy} type="submit">
-            {busy ? 'Submitting...' : 'Submit assessment'}
-          </button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {block.content.kind === 'assignment' && (
+              <button
+                className="learning-button learning-button--secondary"
+                disabled={busy}
+                onClick={saveDraft}
+                type="button"
+              >
+                {busy ? 'Saving...' : 'Save draft'}
+              </button>
+            )}
+            <button className="learning-button" disabled={busy} type="submit">
+              {busy ? 'Submitting...' : 'Submit assessment'}
+            </button>
+          </div>
         </form>
       )}
     </section>

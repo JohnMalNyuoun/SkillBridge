@@ -9,6 +9,7 @@ const {
   getPublicationReadiness,
   publishCourse,
   closeCourse,
+  archiveCourse,
   deleteCourse
 } = require('../../controllers/organisation/courses');
 const {
@@ -20,7 +21,8 @@ const {
   updateLesson,
   deleteLesson,
   reorderSections,
-  reorderLessons
+  reorderLessons,
+  moveLessonToSection
 } = require('../../controllers/organisation/curriculum');
 const {
   createCourseGroupChat,
@@ -35,7 +37,8 @@ const {
 const { startCourseCall } = require('../../controllers/courseCalls');
 const {
   getAssessmentSubmissions,
-  gradeAssessmentSubmission
+  gradeAssessmentSubmission,
+  recordPhysicalAssessment
 } = require('../../controllers/organisation/assessments');
 const {
   createCourseMediaUpload,
@@ -104,12 +107,19 @@ router.patch(
   isCurriculumManager,
   gradeAssessmentSubmission
 );
+router.post(
+  '/:courseId/assessments/:lessonId/:blockId/learners/:youthId/physical-result',
+  protect,
+  isCurriculumManager,
+  recordPhysicalAssessment
+);
 router.post('/:courseId/media/uploads', protect, isCurriculumManager, createCourseMediaUpload);
 router.post('/:courseId/media/complete', protect, isCurriculumManager, completeCourseMediaUpload);
 router.get('/:courseId/media/download', protect, isCurriculumManager, getManagerCourseMediaDownload);
 router.delete('/:courseId/media', protect, isCurriculumManager, deleteCourseMedia);
 router.post('/:courseId/curriculum/sections', protect, isCurriculumManager, createSection);
 router.patch('/:courseId/curriculum/sections/order', protect, isCurriculumManager, reorderSections);
+router.patch('/:courseId/curriculum/items/:lessonId/move', protect, isCurriculumManager, moveLessonToSection);
 router.patch('/:courseId/curriculum/sections/:sectionId', protect, isCurriculumManager, updateSection);
 router.delete('/:courseId/curriculum/sections/:sectionId', protect, isCurriculumManager, deleteSection);
 router.post('/:courseId/curriculum/sections/:sectionId/lessons', protect, isCurriculumManager, createLesson);
@@ -157,6 +167,7 @@ router.get('/:id', protect, isOrgApplicantReviewer, getOrgCourse);
 router.put('/:id', protect, isOrganisation, handleCourseImageUpload, updateCourse);
 router.put('/:id/publish', protect, isOrganisation, publishCourse);
 router.put('/:id/close', protect, isOrganisation, closeCourse);
+router.put('/:id/archive', protect, isOrganisation, archiveCourse);
 router.delete('/:id', protect, isOrganisation, deleteCourse);
 
 module.exports = router;
