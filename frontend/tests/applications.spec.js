@@ -83,7 +83,7 @@ test("applicant rows show compact friend-request styling and review actions", as
 
   await applicantRow.getByText("Review application answers (1)").click();
   await expect(page.getByText("To learn new skills.")).toBeVisible();
-  await applicantRow.getByRole("button", { name: "Shortlist" }).click();
+  await page.getByRole("button", { name: "Shortlist" }).click();
   await expect(
     page.getByRole("heading", { name: "Shortlist Amina Applicant" }),
   ).toBeVisible();

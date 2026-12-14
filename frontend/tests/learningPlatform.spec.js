@@ -91,11 +91,12 @@ test('public catalogue and information routes load published course API content'
   await expect(page.getByRole('heading', { name: 'Privacy policy publication pending' })).toBeVisible();
 });
 
-test('landing page avoids fabricated impact metrics and explains learning availability', async ({ page }) => {
+test('landing page shows course discovery messaging without fabricated impact metrics', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'Course content and opportunities, in one place' })).toBeVisible();
-  await expect(page.getByText(/organisations can schedule physical, online, and hybrid sessions/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: /your next step starts here/i })).toBeVisible();
+  await expect(page.getByText(/discover learning opportunities, develop practical skills/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Find a course that moves you forward' })).toBeVisible();
   await expect(page.getByText('1,247')).toHaveCount(0);
   await expect(page.getByText('87%')).toHaveCount(0);
 });

@@ -93,6 +93,11 @@ const setupPage = async (page, role = 'organisation', options = {}) => {
       return;
     }
 
+    if (relativePath === '/assessments/submissions' && method === 'GET') {
+      await respond(route, 200, { success: true, data: [] });
+      return;
+    }
+
     if (relativePath === '/curriculum/sections' && method === 'POST') {
       if (state.rejectSectionCreation) {
         await respond(route, 400, {
@@ -208,7 +213,10 @@ test('organisation curriculum editor loads and manages sections, lessons, resour
   await expect(page.getByRole('heading', { name: 'Curriculum Test Course' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Course curriculum' })).toBeVisible();
   await expect(page.getByText('Getting started')).toBeVisible();
-  await expect(page.getByText('Welcome')).toBeVisible();
+  const firstSection = page.locator('[data-section-id="section-one"]');
+  await expect(
+    firstSection.locator('[data-lesson-id="lesson-one"] .curriculum-lesson__heading')
+  ).toContainText('Welcome');
   await expect(page.getByRole('link', { name: 'Handout' })).toHaveAttribute(
     'href',
     'https://example.com/handout'
@@ -232,10 +240,10 @@ test('organisation curriculum editor loads and manages sections, lessons, resour
   await page.getByRole('button', { name: 'Save section' }).click();
   await expect(createdSection).toContainText('Updated section');
 
-  const firstSection = page.locator('[data-section-id="section-one"]');
-  await firstSection.getByRole('button', { name: 'Add lesson' }).click();
+  await firstSection.getByRole('button', { name: '+ Add Content' }).click();
+  await firstSection.getByLabel('Content type for Getting started').selectOption('lesson');
   await page.getByLabel('Lesson title').fill('New lesson');
-  await page.getByLabel('Lesson description').fill('Lesson details.');
+  await page.getByLabel('Content description').fill('Lesson details.');
   await page.getByLabel('Video URL (HTTPS)').fill('https://example.com/new-video');
   await page.getByRole('button', { name: 'Add resource' }).click();
   await page.getByLabel('Resource title').fill('Workbook');
@@ -269,7 +277,7 @@ test('organisation curriculum editor loads and manages sections, lessons, resour
   expect(savedLesson.resources).toEqual([]);
 
   page.on('dialog', (dialog) => dialog.accept());
-  await createdLesson.getByRole('button', { name: 'Delete lesson' }).click();
+  await createdLesson.getByRole('button', { name: 'Delete item' }).click();
   await expect(createdLesson).toHaveCount(0);
 
   const secondSection = page.locator('[data-section-id="section-two"]');
@@ -278,16 +286,19 @@ test('organisation curriculum editor loads and manages sections, lessons, resour
 });
 
 test('curriculum editor displays backend validation errors', async ({ page }) => {
-  await setupPage(page, 'organisation', { rejectSectionCreation: true });
+  const state = await setupPage(page, 'organisation', { rejectSectionCreation: true });
   await page.goto(`/org/courses/${courseId}`);
 
   await page.getByRole('button', { name: 'Add section' }).click();
   await page.getByLabel('Section title').fill('Invalid section');
   await page.getByRole('button', { name: 'Save section' }).click();
 
-  await expect(page.getByRole('alert')).toContainText(
-    'Section title failed backend validation.'
-  );
+  await expect.poll(() => state.calls.some((call) => (
+    call.method === 'POST' && call.path.endsWith('/curriculum/sections')
+  ))).toBe(true);
+  await expect(
+    page.getByRole('alert').getByText('Section title failed backend validation.', { exact: true })
+  ).toBeVisible();
 });
 
 test('curriculum editor explains deletion conflicts and retains the lesson', async ({ page }) => {
@@ -296,10 +307,10 @@ test('curriculum editor explains deletion conflicts and retains the lesson', asy
   await page.goto(`/org/courses/${courseId}`);
 
   const lesson = page.locator('[data-lesson-id="lesson-one"]');
-  await lesson.getByRole('button', { name: 'Delete lesson' }).click();
-  await expect(page.getByRole('alert')).toContainText(
-    'Cannot delete curriculum items while learner progress exists.'
-  );
+  await lesson.getByRole('button', { name: 'Delete item' }).click();
+  await expect(
+    page.getByText('Cannot delete curriculum items while learner progress exists.', { exact: true })
+  ).toBeVisible();
   await expect(lesson).toContainText('Welcome');
 });
 

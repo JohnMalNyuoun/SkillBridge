@@ -200,24 +200,29 @@ test.describe("public app", () => {
       "SkillBridge logo",
     );
     await expect(
-      page.getByRole("link", { name: "SkillBridge home" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", {
-        name: /your next opportunity starts here/i,
+      page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", {
+        name: "SkillBridge home",
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("navigation").getByRole("link", { name: "Sign In" }),
+      page.getByRole("heading", {
+        name: /your next step starts here/i,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", {
+        name: "Sign in",
+      }),
     ).toHaveAttribute("href", "/login");
     await expect(
-      page.getByRole("navigation").getByRole("link", { name: "Updates" }),
+      page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", {
+        name: "Updates",
+      }),
     ).toHaveAttribute("href", "/updates");
     await expect(
-      page.getByRole("navigation").getByRole("link", { name: "Get Started" }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Get Started" }).first(),
+      page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", {
+        name: "Join SkillBridge",
+      }),
     ).toHaveAttribute("href", "/register");
   });
 
@@ -855,7 +860,7 @@ test.describe("route guards", () => {
       await authenticateAs(page, role);
 
       for (const route of routes) {
-        await page.goto(route);
+        await page.goto(route, { waitUntil: "domcontentloaded" });
         await expect(page).toHaveURL(
           new RegExp(`${route.replaceAll("/", "\\/")}$`),
         );
