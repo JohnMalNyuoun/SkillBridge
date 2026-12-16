@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const Course = require('../models/course');
 const Application = require('../models/Application');
 const CourseEngagement = require('../models/CourseEngagement');
+const Organisation = require('../models/Organisation');
+const User = require('../models/Users');
 const youthCourses = require('../controllers/youth/courses');
 const youthAssessments = require('../controllers/youth/assessments');
 const organisationAssessments = require('../controllers/organisation/assessments');
@@ -31,7 +33,10 @@ const makeResponse = () => ({
 
 test('learner catalogue returns discovery fields without internal course data', async () => {
   const originalCourseFind = Course.find;
-  const originalEngagementFind = CourseEngagement.find;
+  const originalCourseCountDocuments = Course.countDocuments;
+  const originalEngagementAggregate = CourseEngagement.aggregate;
+  const originalUserFind = User.find;
+  const originalOrganisationFind = Organisation.find;
   const commentId = 'eeeeeeeeeeeeeeeeeeeeeeee';
   const sourceCourse = {
     _id: courseId,
@@ -70,7 +75,10 @@ test('learner catalogue returns discovery fields without internal course data', 
     }]
   };
   let selectedFields = '';
-  Course.find = () => ({
+  let capturedFilter;
+  let capturedSkip;
+  let capturedLimit;
+  Course.find = (filter) => ({
     select(fields) {
       selectedFields = fields;
       return this;
@@ -78,49 +86,77 @@ test('learner catalogue returns discovery fields without internal course data', 
     populate() {
       return this;
     },
-    sort: async () => [{
-      toObject: () => sourceCourse
-    }]
-  });
-  CourseEngagement.find = () => ({
-    populate() {
+    sort() {
       return this;
     },
-    lean: async () => [{
+    skip(value) {
+      capturedSkip = value;
+      return this;
+    },
+    limit(value) {
+      capturedLimit = value;
+      return this;
+    },
+    lean: async () => {
+      capturedFilter = filter;
+      return [sourceCourse];
+    }
+  });
+  Course.countDocuments = async () => 1;
+  CourseEngagement.aggregate = async () => [{
       course: courseId,
-      reactions: [],
-      comments: [{
-        _id: commentId,
-        text: 'Useful course.',
-        user: { _id: learnerId, fullName: 'Learner', photo: null }
-      }]
-    }]
+      reactionsCount: 0,
+      commentsCount: 1,
+      reactedByMe: false,
+      recentComments: [{ _id: commentId, text: 'Useful course.', user: learnerId }]
+    }];
+  User.find = () => ({
+    select() {
+      return this;
+    },
+    lean: async () => [{ _id: learnerId, fullName: 'Learner', photo: null }]
+  });
+  Organisation.find = () => ({
+    select() {
+      return this;
+    },
+    lean: async () => []
   });
 
   try {
     const response = makeResponse();
-    await youthCourses.getAllCourses({ query: {}, user: { id: learnerId } }, response);
+    await youthCourses.getAllCourses({
+      query: { page: '1', limit: '12' },
+      user: { id: learnerId }
+    }, response);
 
     assert.equal(response.statusCode, 200);
     assert.ok(selectedFields.includes('title'));
     assert.ok(selectedFields.includes('coverImage'));
     for (const privateField of ['assignedInstructor', 'enrolledStudents', 'groupChatId', 'curriculum']) {
       assert.equal(selectedFields.includes(privateField), false);
-      assert.equal(privateField in response.body.data[0], false);
+      assert.equal(privateField in response.body.data.courses[0], false);
     }
-    assert.equal(response.body.data[0].title, 'Digital Skills');
-    assert.equal(response.body.data[0].organisation.name, 'Community Organisation');
-    assert.equal('email' in response.body.data[0].organisation, false);
-    assert.equal('phoneNumber' in response.body.data[0].organisation, false);
-    assert.equal('privateEmail' in response.body.data[0].instructorInformation, false);
-    const serializedResponse = JSON.stringify(response.body.data);
+    assert.equal(response.body.data.courses[0].title, 'Digital Skills');
+    assert.equal(response.body.data.courses[0].organisation.name, 'Community Organisation');
+    assert.equal('email' in response.body.data.courses[0].organisation, false);
+    assert.equal('phoneNumber' in response.body.data.courses[0].organisation, false);
+    assert.equal('privateEmail' in response.body.data.courses[0].instructorInformation, false);
+    const serializedResponse = JSON.stringify(response.body.data.courses);
     assert.equal(serializedResponse.includes('secret answer'), false);
     assert.equal(serializedResponse.includes(learnerId), false);
-    assert.equal(response.body.data[0].engagement.recentComments[0].user._id, undefined);
-    assert.equal('internalAdminNotes' in response.body.data[0], false);
+    assert.equal(response.body.data.courses[0].engagement.recentComments[0].user._id, undefined);
+    assert.equal('internalAdminNotes' in response.body.data.courses[0], false);
+    assert.deepEqual(response.body.data.pagination, { page: 1, limit: 12, total: 1, pageCount: 1 });
+    assert.equal(capturedSkip, 0);
+    assert.equal(capturedLimit, 12);
+    assert.equal(capturedFilter.status, 'published');
   } finally {
     Course.find = originalCourseFind;
-    CourseEngagement.find = originalEngagementFind;
+    Course.countDocuments = originalCourseCountDocuments;
+    CourseEngagement.aggregate = originalEngagementAggregate;
+    User.find = originalUserFind;
+    Organisation.find = originalOrganisationFind;
   }
 });
 

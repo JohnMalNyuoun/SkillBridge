@@ -5,8 +5,8 @@ export const applyForCourse = async (courseId, data) => {
   return response.data;
 };
 
-export const getMyApplications = async () => {
-  const response = await api.get('/youth/applications');
+export const getMyApplications = async (config = {}) => {
+  const response = await api.get('/youth/applications', config);
   return response.data;
 };
 
@@ -15,8 +15,8 @@ export const withdrawApplication = async (id) => {
   return response.data;
 };
 
-export const getOrgApplications = async (params) => {
-  const response = await api.get('/org/applications', { params });
+export const getOrgApplications = async (params, config = {}) => {
+  const response = await api.get('/org/applications', { ...config, params });
   return response.data;
 };
 

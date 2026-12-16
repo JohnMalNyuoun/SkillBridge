@@ -49,6 +49,7 @@ app.use('/api/auth/theme', require('./routes/auth/theme'));
 
 // Youth routes
 app.use('/api/youth/profile', require('./routes/youth/profile'));
+app.use('/api/youth/dashboard', require('./routes/youth/dashboard'));
 app.use('/api/youth/courses', require('./routes/youth/courses'));
 app.use('/api/youth/applications', require('./routes/youth/applications'));
 

@@ -1,27 +1,27 @@
 import api from './api';
 
-export const getPublicCourses = async (params) => {
-  const response = await api.get('/public/courses', { params });
+export const getPublicCourses = async (params, config = {}) => {
+  const response = await api.get('/public/courses', { ...config, params });
   return response.data;
 };
 
-export const getPublicCourse = async (id) => {
-  const response = await api.get(`/public/courses/${id}`);
+export const getPublicCourse = async (id, config = {}) => {
+  const response = await api.get(`/public/courses/${id}`, config);
   return response.data;
 };
 
-export const getAllCourses = async (params) => {
-  const response = await api.get('/youth/courses', { params });
+export const getAllCourses = async (params, config = {}) => {
+  const response = await api.get('/youth/courses', { ...config, params });
   return response.data;
 };
 
-export const getCourse = async (id) => {
-  const response = await api.get(`/youth/courses/${id}`);
+export const getCourse = async (id, config = {}) => {
+  const response = await api.get(`/youth/courses/${id}`, config);
   return response.data;
 };
 
-export const getCourseClassroom = async (courseId) => {
-  const response = await api.get(`/youth/courses/${courseId}/classroom`);
+export const getCourseClassroom = async (courseId, config = {}) => {
+  const response = await api.get(`/youth/courses/${courseId}/classroom`, config);
   return response.data;
 };
 
@@ -114,8 +114,8 @@ export const recordPhysicalAssessment = async (courseId, lessonId, blockId, yout
   return response.data;
 };
 
-export const getLearnerCourseSessions = async (courseId) => {
-  const response = await api.get(`/youth/courses/${courseId}/sessions`);
+export const getLearnerCourseSessions = async (courseId, config = {}) => {
+  const response = await api.get(`/youth/courses/${courseId}/sessions`, config);
   return response.data;
 };
 
@@ -139,13 +139,13 @@ export const addCourseComment = async (id, text) => {
   return response.data;
 };
 
-export const getOrgCourses = async () => {
-  const response = await api.get('/org/courses');
+export const getOrgCourses = async (config = {}) => {
+  const response = await api.get('/org/courses', config);
   return response.data;
 };
 
-export const getOrgDiscoverCourses = async () => {
-  const response = await api.get('/org/courses/discover');
+export const getOrgDiscoverCourses = async (config = {}) => {
+  const response = await api.get('/org/courses/discover', config);
   return response.data;
 };
 

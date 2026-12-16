@@ -3,7 +3,11 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 
 const publicCoursesRoute = require('../routes/publicCourses');
-const { buildPublicCourse, normalizePagination } = publicCoursesRoute;
+const {
+  buildPublicCourse,
+  buildPublicCourseSummary,
+  normalizePagination
+} = publicCoursesRoute;
 
 test('public course pagination is bounded and defaults safely', () => {
   assert.equal(normalizePagination(undefined, 1, 1000), 1);
@@ -72,4 +76,34 @@ test('public course projection excludes private application and learning content
   assert.equal(publicCourse.organisation.name, 'Community Organisation');
   assert.equal(publicCourse.createdAt.toISOString(), '2026-10-10T00:00:00.000Z');
   assert.equal(publicCourse.reviewSummary, undefined);
+});
+
+test('public catalogue summary omits curriculum, application fields, and internal course data', () => {
+  const summary = buildPublicCourseSummary({
+    _id: new mongoose.Types.ObjectId(),
+    title: 'Digital Skills',
+    description: 'Learn practical tools.',
+    category: 'technology',
+    location: 'Kakuma',
+    deliveryMode: 'online',
+    applicationDeadline: new Date('2027-01-01T00:00:00.000Z'),
+    totalSlots: 20,
+    filledSlots: 3,
+    createdAt: new Date('2026-10-10T00:00:00.000Z'),
+    coverImage: '/api/images/cover',
+    estimatedDuration: { value: 8, unit: 'weeks' },
+    difficultyLevel: 'beginner',
+    instructorInformation: { name: 'Course Instructor' },
+    organisation: { name: 'Community Organisation', email: 'private@example.org' },
+    applicationQuestions: [{ question: 'Private question' }],
+    curriculum: [{ title: 'Full curriculum' }],
+    internalAdminNotes: 'Private notes'
+  });
+
+  assert.equal(summary.title, 'Digital Skills');
+  assert.equal(summary.organisation.name, 'Community Organisation');
+  assert.equal('curriculum' in summary, false);
+  assert.equal('applicationQuestions' in summary, false);
+  assert.equal('internalAdminNotes' in summary, false);
+  assert.equal('email' in summary.organisation, false);
 });

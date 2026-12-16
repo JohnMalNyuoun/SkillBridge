@@ -1,0 +1,167 @@
+.skillbridge-loader {
+  display: flex;
+  min-height: 60vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--bg-base);
+  text-align: center;
+}
+
+.skillbridge-loader__character {
+  overflow: visible;
+  width: 96px;
+  height: auto;
+  opacity: 0;
+  animation: skillbridge-loader-enter 180ms ease-out forwards;
+}
+
+.skillbridge-loader__character--small {
+  width: 64px;
+}
+
+.skillbridge-loader__character--large {
+  width: 124px;
+}
+
+.skillbridge-loader__shadow {
+  fill: var(--border-color);
+  opacity: 0.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: skillbridge-loader-shadow 1.2s ease-in-out infinite;
+}
+
+.skillbridge-loader__walker {
+  animation: skillbridge-loader-walk 1.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.skillbridge-loader__body {
+  animation: skillbridge-loader-bounce 600ms ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.skillbridge-loader__leg,
+.skillbridge-loader__arm {
+  fill: none;
+  stroke: #284b3d;
+  stroke-linecap: round;
+  stroke-width: 5;
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+
+.skillbridge-loader__leg--back {
+  animation: skillbridge-loader-leg-back 600ms ease-in-out infinite alternate;
+}
+
+.skillbridge-loader__leg--front {
+  animation: skillbridge-loader-leg-front 600ms ease-in-out infinite alternate;
+}
+
+.skillbridge-loader__arm {
+  stroke: #d78c63;
+  stroke-width: 4.5;
+  animation: skillbridge-loader-arm 600ms ease-in-out infinite alternate;
+}
+
+.skillbridge-loader__arm--book {
+  animation: none;
+}
+
+.skillbridge-loader__shirt {
+  fill: #276b50;
+  stroke: #1d563f;
+  stroke-width: 1.5;
+}
+
+.skillbridge-loader__book {
+  fill: #d7eee2;
+  stroke: #1d563f;
+  stroke-width: 1.5;
+}
+
+.skillbridge-loader__book-line {
+  fill: none;
+  stroke: #47856a;
+  stroke-linecap: round;
+  stroke-width: 1.2;
+}
+
+.skillbridge-loader__neck,
+.skillbridge-loader__face {
+  fill: #e7aa7f;
+}
+
+.skillbridge-loader__hair {
+  fill: #3b302b;
+}
+
+.skillbridge-loader__eye {
+  fill: #302720;
+}
+
+.skillbridge-loader__smile {
+  fill: none;
+  stroke: #8d4e42;
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.skillbridge-loader__message {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+@keyframes skillbridge-loader-enter {
+  to { opacity: 1; }
+}
+
+@keyframes skillbridge-loader-walk {
+  0%, 100% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+}
+
+@keyframes skillbridge-loader-bounce {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2px); }
+}
+
+@keyframes skillbridge-loader-leg-back {
+  from { transform: rotate(18deg); }
+  to { transform: rotate(-18deg); }
+}
+
+@keyframes skillbridge-loader-leg-front {
+  from { transform: rotate(-18deg); }
+  to { transform: rotate(18deg); }
+}
+
+@keyframes skillbridge-loader-arm {
+  from { transform: rotate(-12deg); }
+  to { transform: rotate(10deg); }
+}
+
+@keyframes skillbridge-loader-shadow {
+  from, to { transform: scaleX(1); opacity: 0.6; }
+  50% { transform: scaleX(0.82); opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skillbridge-loader__character,
+  .skillbridge-loader__shadow,
+  .skillbridge-loader__walker,
+  .skillbridge-loader__body,
+  .skillbridge-loader__leg,
+  .skillbridge-loader__arm {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
@@ -7,7 +8,6 @@ import ShareButton from '../../components/common/ShareButton';
 import PublishedCourseCard from '../../components/common/PublishedCourseCard';
 import useAuth from '../../hooks/useAuth';
 import {
-  getOrgCourses,
   getOrgDiscoverCourses,
   publishCourse,
   getCoursePublicationReadiness,
@@ -16,52 +16,49 @@ import {
   deleteCourse
 } from '../../services/courseService';
 import { followTarget, unfollowTarget } from '../../services/followService';
+import useOrgCoursesQuery from '../../hooks/useOrgCoursesQuery';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 
 const Courses = () => {
   const { user } = useAuth();
+  const userId = getUserCacheKey(user);
+  const queryClient = useQueryClient();
   const canManageCourses = user?.role === 'organisation';
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const coursesQuery = useOrgCoursesQuery();
+  const courses = coursesQuery.data?.data || [];
+  const loading = coursesQuery.isPending;
   const [actionLoading, setActionLoading] = useState(null);
   const [activeTab, setActiveTab] = useState('mine');
-  const [discoverCourses, setDiscoverCourses] = useState([]);
-  const [discoverLoading, setDiscoverLoading] = useState(false);
-  const [discoverLoaded, setDiscoverLoaded] = useState(false);
-  const [discoverError, setDiscoverError] = useState('');
   const [followingOnly, setFollowingOnly] = useState(false);
   const [followActionId, setFollowActionId] = useState('');
+  const [followError, setFollowError] = useState('');
   const [courseStatusTab, setCourseStatusTab] = useState('all');
+  const discoverQuery = useQuery({
+    queryKey: queryKeys.private.organisationDiscoverCourses(userId),
+    queryFn: ({ signal }) => getOrgDiscoverCourses({ signal }),
+    enabled: Boolean(userId && activeTab === 'discover'),
+    staleTime: 2 * 60 * 1000
+  });
+  const discoverCourses = discoverQuery.data?.data || [];
+  const discoverLoading = discoverQuery.isPending;
+  const discoverError = discoverQuery.isError
+    ? discoverQuery.error?.response?.data?.message || 'Failed to load public courses.'
+    : '';
+  const coursesError = coursesQuery.isError
+    ? coursesQuery.error?.response?.data?.message || 'Unable to load your courses.'
+    : '';
+  const refreshCourses = useCallback(() => Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.private.organisationCourses(userId)
+    }),
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.private.organisationOverviewRoot(userId)
+    }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.public.root })
+  ]), [queryClient, userId]);
 
-  const fetchCourses = useCallback(async () => {
-    try {
-      const res = await getOrgCourses();
-      setCourses(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void Promise.resolve().then(fetchCourses);
-  }, [fetchCourses]);
-
-  const openDiscoverFeed = async () => {
+  const openDiscoverFeed = () => {
     setActiveTab('discover');
-    setDiscoverError('');
-    if (discoverLoaded) return;
-
-    setDiscoverLoading(true);
-    try {
-      const response = await getOrgDiscoverCourses();
-      setDiscoverCourses(response.data || []);
-      setDiscoverLoaded(true);
-    } catch (err) {
-      setDiscoverError(err?.response?.data?.message || 'Failed to load public courses');
-    } finally {
-      setDiscoverLoading(false);
-    }
   };
 
   const handleFollowOrganisation = async (course) => {
@@ -69,20 +66,18 @@ const Courses = () => {
     if (!organisationId) return;
 
     setFollowActionId(organisationId);
-    setDiscoverError('');
+    setFollowError('');
     try {
       if (course.isFollowed) {
         await unfollowTarget(organisationId, 'Organisation');
       } else {
         await followTarget(organisationId, 'Organisation');
       }
-      setDiscoverCourses((current) => current.map((item) => (
-        item.organisation?._id === organisationId
-          ? { ...item, isFollowed: !course.isFollowed }
-          : item
-      )));
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.private.organisationDiscoverCourses(userId)
+      });
     } catch (err) {
-      setDiscoverError(err?.response?.data?.message || 'Unable to update organisation follow status');
+      setFollowError(err?.response?.data?.message || 'Unable to update organisation follow status.');
     } finally {
       setFollowActionId('');
     }
@@ -109,7 +104,7 @@ const Courses = () => {
       );
       if (!confirmed) return;
       await publishCourse(id);
-      fetchCourses();
+      await refreshCourses();
     } catch (err) {
       console.error(err);
     } finally {
@@ -122,7 +117,7 @@ const Courses = () => {
     setActionLoading(id + '_close');
     try {
       await closeCourse(id);
-      fetchCourses();
+      await refreshCourses();
     } catch (err) {
       console.error(err);
     } finally {
@@ -135,7 +130,7 @@ const Courses = () => {
     setActionLoading(id + '_archive');
     try {
       await archiveCourse(id);
-      await fetchCourses();
+      await refreshCourses();
     } catch (err) {
       console.error(err);
     } finally {
@@ -148,7 +143,7 @@ const Courses = () => {
     setActionLoading(id + '_delete');
     try {
       await deleteCourse(id);
-      fetchCourses();
+      await refreshCourses();
     } catch (err) {
       console.error(err);
     } finally {
@@ -360,7 +355,7 @@ const Courses = () => {
               </button>
             </div>
 
-            {discoverError && (
+            {(discoverError || followError) && (
               <div role="alert" style={{
                 marginBottom: '14px',
                 border: '1px solid var(--danger-border)',
@@ -370,7 +365,7 @@ const Courses = () => {
                 padding: '10px 12px',
                 fontSize: '0.85rem'
               }}>
-                {discoverError}
+                {discoverError || followError}
               </div>
             )}
 
@@ -418,6 +413,7 @@ const Courses = () => {
           </section>
         ) : (
         <>
+        {coursesError && <p className="learning-alert" role="alert">{coursesError}</p>}
         {canManageCourses && (
           <nav aria-label="Course status tabs" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
             {[

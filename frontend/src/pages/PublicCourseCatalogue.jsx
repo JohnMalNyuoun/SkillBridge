@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import PublishedCourseCard from '../components/common/PublishedCourseCard';
 import PublicSiteLayout from '../components/PublicSiteLayout';
@@ -8,6 +9,7 @@ import {
   COURSE_LEVEL_OPTIONS,
   filterCourses
 } from '../utils/courseDiscovery';
+import { queryKeys } from '../lib/queryClient';
 import './publicPages.css';
 
 const initialFilters = {
@@ -20,39 +22,42 @@ const initialFilters = {
 };
 
 const PublicCourseCatalogue = () => {
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState(initialFilters);
-  const [error, setError] = useState('');
-  const [pagination, setPagination] = useState({ page: 1, pageCount: 1, total: 0 });
   const [page, setPage] = useState(1);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   useEffect(() => {
-    let active = true;
-    getPublicCourses({
-      search: filters.search.trim(),
+    const timerId = window.setTimeout(() => {
+      setDebouncedSearch(filters.search.trim());
+    }, 350);
+    return () => window.clearTimeout(timerId);
+  }, [filters.search]);
+
+  const queryParams = useMemo(() => ({
+    search: debouncedSearch,
       category: filters.category,
       deliveryMode: filters.deliveryMode,
       difficultyLevel: filters.level,
       sortBy: filters.sortBy,
       page,
       limit: 12
-    })
-      .then((response) => {
-        if (!active) return;
-        setCourses(response.data?.courses || []);
-        setPagination(response.data?.pagination || { page: 1, pageCount: 1, total: 0 });
-      })
-      .catch((err) => {
-        if (active) setError(err?.response?.data?.message || 'Unable to load the course catalogue.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [filters.category, filters.deliveryMode, filters.level, filters.search, filters.sortBy, page]);
+  }), [debouncedSearch, filters, page]);
+  const coursesQuery = useQuery({
+    queryKey: queryKeys.public.courseCatalogue(queryParams),
+    queryFn: ({ signal }) => getPublicCourses(queryParams, { signal }),
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60 * 1000
+  });
+  const courses = coursesQuery.data?.data?.courses || [];
+  const pagination = coursesQuery.data?.data?.pagination || {
+    page,
+    pageCount: 1,
+    total: 0
+  };
+  const loading = coursesQuery.isPending;
+  const error = coursesQuery.isError
+    ? coursesQuery.error?.response?.data?.message || 'Unable to load the course catalogue.'
+    : '';
 
   const visibleCourses = filterCourses(courses, { rating: filters.rating });
   const resultCount = filters.rating === 'all' || filters.rating === 'unrated'
@@ -60,8 +65,6 @@ const PublicCourseCatalogue = () => {
     : visibleCourses.length;
 
   const updateFilter = (name, value) => {
-    if (name !== 'rating') setLoading(true);
-    setError('');
     setPage(1);
     setFilters((current) => ({ ...current, [name]: value }));
   };

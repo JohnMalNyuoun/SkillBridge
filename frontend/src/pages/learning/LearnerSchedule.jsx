@@ -1,43 +1,41 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
-import { getMyApplications } from '../../services/applicationService';
 import { getLearnerCourseSessions } from '../../services/courseService';
+import useMyApplicationsQuery from '../../hooks/useMyApplicationsQuery';
+import useAuth from '../../hooks/useAuth';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import { LearnerPageHeader, LearnerStatusBadge, LearnerEmptyState } from '../../components/learner/LearnerComponents';
 import '../../components/learner/learnerWorkspace.css';
 import './learningWorkspace.css';
 
 const LearnerSchedule = () => {
-  const [applications, setApplications] = useState([]);
-  const [courseSessions, setCourseSessions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    getMyApplications()
-      .then(async (response) => {
-        if (!active) return;
-        const accepted = (response.data || []).filter((application) => application.status === 'accepted');
-        setApplications(response.data || []);
-        const sessionResults = await Promise.allSettled(
-          accepted.map((application) => getLearnerCourseSessions(application.course?._id))
-        );
-        if (!active) return;
-        setCourseSessions(sessionResults.flatMap((result) => (
-          result.status === 'fulfilled' ? (result.value.data || []) : []
-        )));
-      })
-      .catch((err) => {
-        if (active) setError(err?.response?.data?.message || 'Unable to load your schedule.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { user } = useAuth();
+  const userId = getUserCacheKey(user);
+  const applicationsQuery = useMyApplicationsQuery();
+  const applications = useMemo(
+    () => applicationsQuery.data?.data || [],
+    [applicationsQuery.data]
+  );
+  const acceptedCourseIds = applications
+    .filter((application) => application.status === 'accepted')
+    .map((application) => String(application.course?._id || application.course || ''))
+    .filter(Boolean);
+  const sessionsQueries = useQueries({
+    queries: acceptedCourseIds.map((courseId) => ({
+      queryKey: queryKeys.private.courseSessions(userId, courseId),
+      queryFn: ({ signal }) => getLearnerCourseSessions(courseId, { signal }),
+      enabled: Boolean(userId),
+      staleTime: 30 * 1000
+    }))
+  });
+  const courseSessions = sessionsQueries.flatMap((query) => query.data?.data || []);
+  const loading = applicationsQuery.isPending || sessionsQueries.some((query) => query.isPending);
+  const sessionError = sessionsQueries.find((query) => query.isError)?.error;
+  const error = applicationsQuery.isError
+    ? applicationsQuery.error?.response?.data?.message || 'Unable to load your schedule.'
+    : sessionError?.response?.data?.message || (sessionError ? 'Some course sessions could not be loaded.' : '');
 
   const scheduleItems = useMemo(() => applications.flatMap((application) => {
     const items = [];

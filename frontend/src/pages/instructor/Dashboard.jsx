@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import { getOrgCourses } from '../../services/courseService';
 import useAuth from '../../hooks/useAuth';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import { COURSE_CATEGORIES, DELIVERY_MODES } from '../../utils/constants';
 import '../../pages/learning/learningWorkspace.css';
 
@@ -14,34 +16,25 @@ const lessonCount = (course) => courseSections(course)
 
 const InstructorDashboard = () => {
   const { user } = useAuth();
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const userId = getUserCacheKey(user);
+  const coursesQuery = useQuery({
+    queryKey: queryKeys.private.instructorCourses(userId),
+    queryFn: ({ signal }) => getOrgCourses({ signal }),
+    enabled: Boolean(userId),
+    staleTime: 60 * 1000
+  });
+  const instructorId = getId(user?._id || user?.id);
+  const courses = (coursesQuery.data?.data || []).filter(
+    (course) => getId(course.assignedInstructor) === instructorId
+  );
+  const loading = coursesQuery.isPending;
+  const error = coursesQuery.isError
+    ? coursesQuery.error?.response?.data?.message
+      || 'Unable to load courses assigned to your account.'
+    : '';
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [deliveryMode, setDeliveryMode] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    getOrgCourses()
-      .then((response) => {
-        if (!active) return;
-        const instructorId = getId(user?._id || user?.id);
-        const assignedCourses = (response?.data || []).filter(
-          (course) => getId(course.assignedInstructor) === instructorId
-        );
-        setCourses(assignedCourses);
-      })
-      .catch((err) => {
-        if (active) setError(err?.response?.data?.message || 'Unable to load courses assigned to your account.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user]);
 
   const visibleCourses = useMemo(() => {
     const search = query.trim().toLowerCase();

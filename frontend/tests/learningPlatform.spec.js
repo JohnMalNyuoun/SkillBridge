@@ -91,6 +91,67 @@ test('public catalogue and information routes load published course API content'
   await expect(page.getByRole('heading', { name: 'Privacy policy publication pending' })).toBeVisible();
 });
 
+test('public catalogue reuses cached results after SPA navigation', async ({ page }) => {
+  let catalogueRequests = 0;
+  await page.route('**/api/**', async (route) => {
+    await respond(route, { success: true, data: [] });
+  });
+  await page.route('**/api/public/courses**', async (route) => {
+    catalogueRequests += 1;
+    await respond(route, {
+      success: true,
+      data: { courses: [], pagination: { page: 1, limit: 12, total: 0, pageCount: 1 } }
+    });
+  });
+
+  await page.goto('/catalogue');
+  await expect(page.getByRole('heading', { name: 'Explore Courses' })).toBeVisible();
+  await page.getByRole('link', { name: 'About', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/about$/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Explore Courses' })).toBeVisible();
+  expect(catalogueRequests).toBe(1);
+});
+
+test('learner dashboard summary is reused when returning through SPA navigation', async ({ page }) => {
+  await authenticateAs(page, 'youth', 'cached-summary-learner');
+  let fullSummaryRequests = 0;
+  let courseSummaryRequests = 0;
+  await page.route('**/api/**', async (route) => {
+    await respond(route, { success: true, data: [] });
+  });
+  await page.route('**/api/youth/dashboard/summary**', async (route) => {
+    const sections = new URL(route.request().url()).searchParams.get('sections');
+    if (sections === 'courses') {
+      courseSummaryRequests += 1;
+      await respond(route, { success: true, data: { courses: [], sectionErrors: [] } });
+      return;
+    }
+    fullSummaryRequests += 1;
+    await respond(route, {
+      success: true,
+      data: {
+        courses: [],
+        upcomingSessions: [],
+        upcomingAssessments: [],
+        recentActivities: [],
+        certificates: { issuedCount: 0, recent: [] },
+        sectionErrors: []
+      }
+    });
+  });
+
+  await page.goto('/home');
+  await expect(page.getByRole('heading', { name: /welcome back/i })).toBeVisible();
+  await page.locator('a[href="/my-courses"]').first().click();
+  await expect(page.getByRole('heading', { name: 'My Courses' })).toBeVisible();
+  await page.locator('a[href="/home"]').first().click();
+  await expect(page.getByRole('heading', { name: /welcome back/i })).toBeVisible();
+
+  expect(fullSummaryRequests).toBe(1);
+  expect(courseSummaryRequests).toBe(1);
+});
+
 test('landing page shows course discovery messaging without fabricated impact metrics', async ({ page }) => {
   await page.goto('/');
 
@@ -164,32 +225,91 @@ test('accepted learner classroom reads saved progress without sending a mutation
 
   await expect(page.getByRole('heading', { name: 'Digital Skills' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Welcome lesson' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open lesson video' })).toHaveAttribute(
+    'href',
+    'https://example.com/welcome'
+  );
   await expect(page.getByRole('link', { name: 'Lesson notes' })).toBeVisible();
   await expect(page.getByText('Completion saved')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Completed' })).toBeDisabled();
   expect(classroomMethods).toEqual(['GET']);
 });
 
-test('My Courses uses accepted Applications as the only classroom entry authority', async ({ page }) => {
+test('learner classroom hides video when the course has no lesson video', async ({ page }) => {
   await authenticateAs(page, 'youth');
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname.endsWith('/youth/applications')) {
+    if (pathname.endsWith('/youth/courses/course-without-video/classroom')) {
       await respond(route, {
         success: true,
-        data: [
-          {
-            status: 'accepted',
-            completionStatus: 'enrolled',
-            course: { _id: 'accepted-course', title: 'Accepted course' },
-            organisation: { name: 'Training organisation' }
+        data: {
+          course: {
+            _id: 'course-without-video',
+            title: 'Reading Course',
+            description: 'Learn through reading.',
+            curriculum: [{
+              id: 'section-1',
+              order: 0,
+              title: 'Getting started',
+              lessons: [{
+                id: 'lesson-1',
+                order: 0,
+                title: 'Welcome lesson',
+                description: 'An introduction.'
+              }]
+            }]
           },
-          {
-            status: 'submitted',
+          learningProgress: { completedLessons: [] }
+        }
+      });
+      return;
+    }
+    await respond(route, { success: true, data: [] });
+  });
+
+  await page.goto('/courses/course-without-video/classroom');
+
+  await expect(page.getByRole('heading', { name: 'Reading Course' })).toBeVisible();
+  await expect(page.locator('.classroom-video')).toHaveCount(0);
+  await expect(page.getByText('No video is attached to this lesson.')).toHaveCount(0);
+});
+
+test('My Courses uses accepted Applications as the only classroom entry authority', async ({ page }) => {
+  await authenticateAs(page, 'youth');
+  const requestedYouthPaths = [];
+  const requestedSummarySections = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/youth/')) requestedYouthPaths.push(url.pathname);
+    if (url.pathname === '/api/youth/dashboard/summary') {
+      requestedSummarySections.push(url.searchParams.get('sections'));
+    }
+  });
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith('/youth/dashboard/summary')) {
+      await respond(route, {
+        success: true,
+        data: {
+          courses: [{
+            applicationId: 'accepted-application',
+            courseId: 'accepted-course',
+            title: 'Accepted course',
+            organisationName: 'Training organisation',
             completionStatus: 'enrolled',
-            course: { _id: 'submitted-course', title: 'Submitted course' }
-          }
-        ]
+            progress: {
+              completedLessons: 1,
+              totalLessons: 3,
+              percent: 33,
+              lastAccessedAt: null
+            }
+          }],
+          upcomingSessions: [],
+          upcomingAssessments: [],
+          recentActivities: [],
+          certificates: { issuedCount: 0, recent: [] },
+          sectionErrors: []
+        }
       });
       return;
     }
@@ -203,6 +323,11 @@ test('My Courses uses accepted Applications as the only classroom entry authorit
     '/courses/accepted-course/classroom'
   );
   await expect(page.getByText('Submitted course')).toHaveCount(0);
+  expect(requestedYouthPaths.filter((path) => path === '/api/youth/dashboard/summary')).toHaveLength(1);
+  expect(requestedSummarySections).toEqual(['courses']);
+  expect(requestedYouthPaths.some((path) => (
+    path === '/api/youth/applications' || path.endsWith('/classroom')
+  ))).toBe(false);
 });
 
 test('instructor workspace limits its table to courses assigned to the signed-in staff account', async ({ page }) => {

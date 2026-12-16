@@ -1,54 +1,38 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
-import { getMyApplications } from '../../services/applicationService';
+import useMyApplicationsQuery from '../../hooks/useMyApplicationsQuery';
+import useAuth from '../../hooks/useAuth';
 import { checkInCourseSession, getLearnerCourseSessions } from '../../services/courseService';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import './learningWorkspace.css';
 
 const LearnerAttendance = () => {
-  const [applications, setApplications] = useState([]);
-  const [sessions, setSessions] = useState([]);
+  const { user } = useAuth();
+  const userId = getUserCacheKey(user);
+  const queryClient = useQueryClient();
+  const applicationsQuery = useMyApplicationsQuery();
+  const applications = (applicationsQuery.data?.data || [])
+    .filter((application) => application.status === 'accepted');
   const [courseId, setCourseId] = useState('');
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [code, setCode] = useState('');
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    getMyApplications()
-      .then((response) => {
-        if (!active) return;
-        setApplications((response.data || []).filter((application) => application.status === 'accepted'));
-      })
-      .catch((err) => {
-        if (active) setError(err?.response?.data?.message || 'Unable to load accepted courses.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const sessionsQuery = useQuery({
+    queryKey: queryKeys.private.courseSessions(userId, courseId),
+    queryFn: ({ signal }) => getLearnerCourseSessions(courseId, { signal }),
+    enabled: Boolean(userId && courseId),
+    staleTime: 30 * 1000
+  });
+  const sessions = sessionsQuery.data?.data || [];
 
   const loadSessions = async (selectedCourseId) => {
     setCourseId(selectedCourseId);
-    setSessions([]);
     setSelectedSessionId('');
-    if (!selectedCourseId) return;
-    setBusy(true);
     setError('');
-    try {
-      const response = await getLearnerCourseSessions(selectedCourseId);
-      setSessions(response.data || []);
-    } catch (err) {
-      setError(err?.response?.data?.message || 'Unable to load course sessions.');
-    } finally {
-      setBusy(false);
-    }
   };
 
   const handleCheckIn = async (event) => {
@@ -60,7 +44,14 @@ const LearnerAttendance = () => {
       const response = await checkInCourseSession(courseId, selectedSessionId, code);
       setNotice(response.message || 'Attendance recorded.');
       setCode('');
-      await loadSessions(courseId);
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.private.courseSessions(userId, courseId)
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.private.youthDashboardRoot(userId)
+        })
+      ]);
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to record attendance.');
     } finally {
@@ -68,7 +59,7 @@ const LearnerAttendance = () => {
     }
   };
 
-  if (loading) return <Loader />;
+  if (applicationsQuery.isPending) return <Loader message="Loading accepted courses..." />;
 
   const presentRecords = sessions.filter((session) => session.attendance);
   const physicalSessions = sessions.filter((session) => session.deliveryType === 'physical' || session.deliveryType === 'hybrid');
@@ -85,7 +76,14 @@ const LearnerAttendance = () => {
           <h1>Class attendance</h1>
           <p>Use the current secure code provided by your instructor for an active session.</p>
         </header>
-        {error && <div className="learning-alert" role="alert">{error}</div>}
+        {(error || applicationsQuery.isError || sessionsQuery.isError) && (
+          <div className="learning-alert" role="alert">
+            {error
+              || applicationsQuery.error?.response?.data?.message
+              || sessionsQuery.error?.response?.data?.message
+              || 'Unable to load learning records.'}
+          </div>
+        )}
         {notice && <p className="learning-preview-notice" role="status">{notice}</p>}
 
         <section className="learning-panel">
@@ -126,7 +124,7 @@ const LearnerAttendance = () => {
                   required
                 />
               </label>
-              <button className="learning-button" type="submit" disabled={busy || !courseId || !selectedSessionId || code.length !== 6}>
+              <button className="learning-button" type="submit" disabled={busy || sessionsQuery.isFetching || !courseId || !selectedSessionId || code.length !== 6}>
                 {busy ? 'Checking in…' : 'Check in'}
               </button>
             </form>
@@ -137,6 +135,7 @@ const LearnerAttendance = () => {
           <section className="learning-panel" style={{ marginTop: '16px' }}>
             <h2>Attendance history</h2>
             <p className="learning-muted">Recorded sessions: {presentRecords.length}; physical/hybrid sessions: {physicalSessions.length}; recorded attendance: {percentage}%</p>
+            {sessionsQuery.isFetching && <p role="status">Loading course sessions...</p>}
             {sessions.length === 0 ? (
               <p className="learning-empty">No sessions are scheduled for this course.</p>
             ) : (

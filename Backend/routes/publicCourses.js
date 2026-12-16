@@ -1,6 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const Course = require('../models/course');
+const Organisation = require('../models/Organisation');
 const { success, error } = require('../utils/apiResponse');
 const {
   serializeApplicationQuestions,
@@ -68,6 +69,25 @@ const buildPublicCourse = (course) => {
   };
 };
 
+const buildPublicCourseSummary = (course) => ({
+  _id: course._id,
+  title: course.title,
+  subtitle: course.subtitle,
+  description: course.description,
+  estimatedDuration: course.estimatedDuration,
+  difficultyLevel: course.difficultyLevel,
+  instructorInformation: course.instructorInformation,
+  category: course.category,
+  location: course.location,
+  deliveryMode: course.deliveryMode,
+  applicationDeadline: course.applicationDeadline,
+  totalSlots: course.totalSlots,
+  filledSlots: course.filledSlots,
+  createdAt: course.createdAt,
+  coverImage: course.coverImage,
+  organisation: serializeLearnerOrganisation(course.organisation)
+});
+
 router.get('/', async (req, res) => {
   try {
     const page = normalizePagination(req.query.page, 1, 1000);
@@ -113,17 +133,27 @@ router.get('/', async (req, res) => {
     if (typeof req.query.search === 'string' && req.query.search.trim()) {
       const safeSearch = req.query.search.trim().slice(0, 100);
       const escapedSearch = escapeRegex(safeSearch);
-      filter.$and.push({ $or: [
+      const searchConditions = [
         { title: { $regex: escapedSearch, $options: 'i' } },
         { description: { $regex: escapedSearch, $options: 'i' } },
-        { location: { $regex: escapedSearch, $options: 'i' } }
-      ] });
+        { location: { $regex: escapedSearch, $options: 'i' } },
+        { 'instructorInformation.name': { $regex: escapedSearch, $options: 'i' } }
+      ];
+      const matchingOrganisations = await Organisation.find({
+        name: { $regex: escapedSearch, $options: 'i' }
+      }).select('_id').lean();
+      if (matchingOrganisations.length) {
+        searchConditions.push({
+          organisation: { $in: matchingOrganisations.map(({ _id }) => _id) }
+        });
+      }
+      filter.$and.push({ $or: searchConditions });
     }
 
     const [courses, total] = await Promise.all([
       Course.find(filter)
-        .select('title subtitle description learningObjectives prerequisites estimatedDuration difficultyLevel language instructorInformation certificateAvailable category targetAudience gender location deliveryMode startDate endDate applicationDeadline totalSlots filledSlots createdAt googleFormLink coverImage applicationQuestions curriculum organisation')
-        .populate('organisation', 'name type location logo')
+        .select('title subtitle description estimatedDuration difficultyLevel instructorInformation.name category location deliveryMode applicationDeadline totalSlots filledSlots createdAt coverImage organisation')
+        .populate('organisation', 'name')
         .sort(publicSorts[sortBy])
         .skip((page - 1) * limit)
         .limit(limit)
@@ -132,7 +162,7 @@ router.get('/', async (req, res) => {
     ]);
 
     return success(res, 200, 'Public courses fetched', {
-      courses: courses.map(buildPublicCourse),
+      courses: courses.map(buildPublicCourseSummary),
       pagination: {
         page,
         limit,
@@ -181,3 +211,4 @@ router.get('/:id', async (req, res) => {
 module.exports = router;
 module.exports.buildPublicCourse = buildPublicCourse;
 module.exports.normalizePagination = normalizePagination;
+module.exports.buildPublicCourseSummary = buildPublicCourseSummary;

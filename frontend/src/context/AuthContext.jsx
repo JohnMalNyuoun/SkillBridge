@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { identifyUser, resetPosthog } from "../lib/posthog";
 import { applyUserTheme } from "../utils/themePreference";
+import { clearPrivateQueryCache, getUserCacheKey } from "../lib/queryClient";
 import {
   isNativeAndroid,
   refreshNativeSession,
@@ -87,6 +88,7 @@ export const AuthProvider = ({ children }) => {
       if (active) restoreSession();
     });
     const handleExpiredSession = () => {
+      void clearPrivateQueryCache();
       setNativeAccessToken(null);
       setAuth({ token: null, user: null });
       setSessionNotice("Your saved sign-in has expired. Please sign in again.");
@@ -121,6 +123,10 @@ export const AuthProvider = ({ children }) => {
   }, [nativeAndroid, user]);
 
   const login = async (userData, userToken, refreshToken) => {
+    if (getUserCacheKey(user) !== getUserCacheKey(userData)) {
+      await clearPrivateQueryCache();
+    }
+
     if (nativeAndroid) {
       try {
         await restoreNativeSession();
@@ -162,6 +168,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.removeItem("user");
     }
 
+    await clearPrivateQueryCache();
     if (nativeAndroid) setNativeAccessToken(null);
     setAuth({ user: null, token: null });
     setSessionNotice("");

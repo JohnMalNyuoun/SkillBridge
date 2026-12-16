@@ -1,10 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
-import { getMyApplications, withdrawApplication } from '../../services/applicationService';
+import { withdrawApplication } from '../../services/applicationService';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import useMyApplicationsQuery from '../../hooks/useMyApplicationsQuery';
+import useAuth from '../../hooks/useAuth';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import '../../components/learner/learnerWorkspace.css';
 
 const statusConfig = {
@@ -50,37 +54,32 @@ const stageLabels = {
 
 const Applications = () => {
   const navigate = useNavigate();
-  const [applications, setApplications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const userId = getUserCacheKey(user);
+  const queryClient = useQueryClient();
+  const applicationsQuery = useMyApplicationsQuery();
+  const applications = applicationsQuery.data?.data || [];
+  const loading = applicationsQuery.isPending;
   const [withdrawing, setWithdrawing] = useState(null);
   const [expandedApp, setExpandedApp] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
-
-  const fetchApplications = async () => {
-    try {
-      const res = await getMyApplications();
-      setApplications(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void Promise.resolve().then(fetchApplications);
-  }, []);
+  const [requestError, setRequestError] = useState('');
 
   const handleWithdraw = async (id) => {
     if (!window.confirm('Are you sure you want to withdraw this application?')) return;
     setWithdrawing(id);
+    setRequestError('');
     try {
       await withdrawApplication(id);
-      fetchApplications();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.private.applications(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.private.courseCatalogueRoot(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.private.youthDashboardRoot(userId) })
+      ]);
     } catch (err) {
-      console.error(err);
+      setRequestError(err?.response?.data?.message || 'Unable to withdraw this application.');
     } finally {
       setWithdrawing(null);
     }
@@ -91,7 +90,7 @@ const Applications = () => {
     return allStages.indexOf(status);
   };
 
-  if (loading) return <Loader />;
+  if (loading) return <Loader message="Loading your applications..." />;
 
   const query = searchTerm.trim().toLowerCase();
   const filteredApplications = applications.filter((application) => (
@@ -166,6 +165,13 @@ const Applications = () => {
             {filteredApplications.length} application{filteredApplications.length !== 1 ? 's' : ''}
           </span>
         </div>
+
+        {(applicationsQuery.isError || requestError) && (
+          <p role="alert" style={{ color: 'var(--danger-text)' }}>
+            {requestError || applicationsQuery.error?.response?.data?.message
+              || 'Unable to load your applications.'}
+          </p>
+        )}
 
         {pagedApplications.length === 0 ? (
           <div className="fh-empty">

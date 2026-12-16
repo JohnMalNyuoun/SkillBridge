@@ -1,21 +1,20 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
-import {
-  getOrgApplications,
-  shortlistApplicant,
-  acceptApplicant,
-  rejectApplicant
-} from '../../services/applicationService';
-import { getOrgCourses } from '../../services/courseService';
+import { shortlistApplicant, acceptApplicant, rejectApplicant } from '../../services/applicationService';
+import useOrgApplicationsQuery from '../../hooks/useOrgApplicationsQuery';
+import useOrgCoursesQuery from '../../hooks/useOrgCoursesQuery';
+import useAuth from '../../hooks/useAuth';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import { resolveImageUrl } from '../../utils/imageUrl';
 
 const Applications = () => {
-  const [applications, setApplications] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const userId = getUserCacheKey(user);
+  const queryClient = useQueryClient();
   const [actionLoading, setActionLoading] = useState(null);
   const [selectedApp, setSelectedApp] = useState(null);
   const [shortlistForm, setShortlistForm] = useState({
@@ -31,28 +30,33 @@ const Applications = () => {
   const [filterCourse, setFilterCourse] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
 
-  const fetchData = useCallback(async () => {
-    try {
-      const params = {};
-      if (filterCourse) params.courseId = filterCourse;
-      if (filterStatus) params.status = filterStatus;
-
-      const [appsRes, coursesRes] = await Promise.all([
-        getOrgApplications(params),
-        getOrgCourses()
-      ]);
-      setApplications(appsRes.data);
-      setCourses(coursesRes.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [filterCourse, filterStatus]);
-
-  useEffect(() => {
-    void Promise.resolve().then(fetchData);
-  }, [fetchData]);
+  const applicationParams = useMemo(() => ({
+    ...(filterCourse ? { courseId: filterCourse } : {}),
+    ...(filterStatus ? { status: filterStatus } : {})
+  }), [filterCourse, filterStatus]);
+  const applicationsQuery = useOrgApplicationsQuery(applicationParams);
+  const coursesQuery = useOrgCoursesQuery();
+  const applications = applicationsQuery.data?.data || [];
+  const courses = coursesQuery.data?.data || [];
+  const loading = applicationsQuery.isPending || coursesQuery.isPending;
+  const queryError = applicationsQuery.isError
+    ? applicationsQuery.error?.response?.data?.message || 'Unable to load applications.'
+    : coursesQuery.isError
+      ? coursesQuery.error?.response?.data?.message || 'Unable to load courses.'
+      : '';
+  const refreshApplications = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.private.organisationApplicationsRoot(userId)
+      }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.private.organisationWorkspace(userId)
+      }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.private.organisationOverviewRoot(userId)
+      })
+    ]);
+  };
 
   const handleShortlist = async () => {
     setActionLoading('shortlist');
@@ -67,7 +71,7 @@ const Applications = () => {
       });
       setModal(null);
       setSelectedApp(null);
-      fetchData();
+      await refreshApplications();
     } catch (err) {
       console.error(err);
     } finally {
@@ -80,7 +84,7 @@ const Applications = () => {
     setActionLoading(id + '_accept');
     try {
       await acceptApplicant(id);
-      fetchData();
+      await refreshApplications();
     } catch (err) {
       console.error(err);
     } finally {
@@ -96,7 +100,7 @@ const Applications = () => {
       });
       setModal(null);
       setSelectedApp(null);
-      fetchData();
+      await refreshApplications();
     } catch (err) {
       console.error(err);
     } finally {
@@ -153,6 +157,9 @@ const Applications = () => {
       </div>
 
       <div className="fh-container">
+        {queryError && (
+          <p className="learning-alert" role="alert">{queryError}</p>
+        )}
 
         {/* Filters */}
         <div style={{

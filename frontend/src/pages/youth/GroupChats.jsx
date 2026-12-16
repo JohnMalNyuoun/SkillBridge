@@ -1,89 +1,55 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
-import { getMyApplications } from '../../services/applicationService';
 import { getActiveCourseCall } from '../../services/courseCallService';
+import useMyApplicationsQuery from '../../hooks/useMyApplicationsQuery';
+import useAuth from '../../hooks/useAuth';
+import { getUserCacheKey } from '../../lib/queryClient';
 
 const GroupChats = () => {
   const navigate = useNavigate();
-  const [chats, setChats] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [callStatusError, setCallStatusError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    let callStatusInterval;
-
-    const refreshCallStatuses = async (courses) => {
-      const results = await Promise.all(courses.map(async (course) => {
-        try {
-          const response = await getActiveCourseCall(course._id);
-          return {
-            courseId: String(course._id),
-            callSession: response.data.callSession || null
-          };
-        } catch (err) {
-          return {
-            courseId: String(course._id),
-            callSession: null,
-            error: err.response?.data?.message || 'Unable to check for an ongoing call.'
-          };
-        }
-      }));
-
-      if (!active) return;
-      const statusByCourse = new Map(results.map((result) => [result.courseId, result]));
-      setChats((current) => current.map((course) => {
-        const status = statusByCourse.get(String(course._id));
-        if (!status || status.error) return course;
-        return { ...course, activeCall: status.callSession };
-      }));
-      const failedStatus = results.find((result) => result.error);
-      setCallStatusError(failedStatus?.error || '');
-    };
-
-    const fetchChats = async () => {
-      try {
-        const response = await getMyApplications();
-        const enrolledCourses = new Map();
-        (response.data || []).forEach((application) => {
-          if (application.status !== 'accepted' && application.completionStatus !== 'enrolled') return;
-          const course = application.course;
-          if (course?._id && course.groupChatId && !enrolledCourses.has(String(course._id))) {
-            enrolledCourses.set(String(course._id), {
-              ...course,
-              organisation: application.organisation
-            });
-          }
+  const { user } = useAuth();
+  const userId = getUserCacheKey(user);
+  const applicationsQuery = useMyApplicationsQuery();
+  const applications = useMemo(
+    () => applicationsQuery.data?.data || [],
+    [applicationsQuery.data]
+  );
+  const courses = useMemo(() => {
+    const enrolledCourses = new Map();
+    applications.forEach((application) => {
+      if (application.status !== 'accepted' && application.completionStatus !== 'enrolled') return;
+      const course = application.course;
+      if (course?._id && course.groupChatId && !enrolledCourses.has(String(course._id))) {
+        enrolledCourses.set(String(course._id), {
+          ...course,
+          organisation: application.organisation
         });
-        const courses = [...enrolledCourses.values()];
-        if (!active) return;
-        setChats(courses);
-        await refreshCallStatuses(courses);
-        if (active) {
-          callStatusInterval = window.setInterval(
-            () => void refreshCallStatuses(courses),
-            15000
-          );
-        }
-      } catch (err) {
-        if (active) {
-          setError(err.response?.data?.message || 'Unable to load your group chats.');
-        }
-      } finally {
-        if (active) setLoading(false);
       }
-    };
-
-    void fetchChats();
-    return () => {
-      active = false;
-      if (callStatusInterval) window.clearInterval(callStatusInterval);
-    };
-  }, []);
-
+    });
+    return [...enrolledCourses.values()];
+  }, [applications]);
+  const callQueries = useQueries({
+    queries: courses.map((course) => ({
+      queryKey: ['private', userId, 'active-course-call', String(course._id)],
+      queryFn: ({ signal }) => getActiveCourseCall(course._id, { signal }),
+      enabled: Boolean(userId),
+      staleTime: 15 * 1000,
+      refetchInterval: 15 * 1000
+    }))
+  });
+  const chats = courses.map((course, index) => ({
+    ...course,
+    activeCall: callQueries[index]?.data?.callSession || null
+  }));
+  const callStatusError = callQueries.find((query) => query.isError)?.error
+    ?.response?.data?.message || '';
+  const loading = applicationsQuery.isPending;
+  const error = applicationsQuery.isError
+    ? applicationsQuery.error?.response?.data?.message || 'Unable to load your group chats.'
+    : '';
   if (loading) return <Loader />;
 
   return (

@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import useAuth from '../../hooks/useAuth';
-import { getOrgApplications } from '../../services/applicationService';
-import { getOrgCourses } from '../../services/courseService';
 import {
   downloadOrgDashboardReport,
   getOrgDashboard,
   getOrgDashboardOverview
 } from '../../services/orgDashboardService';
+import useOrgApplicationsQuery from '../../hooks/useOrgApplicationsQuery';
+import useOrgCoursesQuery from '../../hooks/useOrgCoursesQuery';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import './Dashboard.css';
 
 const stages = [
@@ -70,16 +72,9 @@ const getInitialDateRange = () => {
 
 const Dashboard = () => {
   const { user } = useAuth();
+  const userId = getUserCacheKey(user);
   const canManageTeam = ['organisation', 'org_admin'].includes(user?.role);
   const canCreateCourse = user?.role === 'organisation';
-  const [courses, setCourses] = useState([]);
-  const [applications, setApplications] = useState([]);
-  const [groupChats, setGroupChats] = useState([]);
-  const [overview, setOverview] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [overviewLoading, setOverviewLoading] = useState(false);
-  const [pageError, setPageError] = useState('');
-  const [overviewError, setOverviewError] = useState('');
   const [reportError, setReportError] = useState('');
   const [reporting, setReporting] = useState(false);
   const [reportFormat, setReportFormat] = useState('pdf');
@@ -97,56 +92,42 @@ const Dashboard = () => {
     ...(period === 'custom' ? { from: customRange.from, to: customRange.to } : {})
   }), [period, courseFilter, deliveryType, customRange]);
 
-  const loadBaseData = useCallback(async () => {
-    setLoading(true);
-    setPageError('');
-    try {
-      const [courseResponse, applicationResponse, dashboardResponse] = await Promise.all([
-        getOrgCourses(),
-        getOrgApplications(),
-        canManageTeam ? getOrgDashboard() : Promise.resolve(null)
-      ]);
-      setCourses(courseResponse.data || []);
-      setApplications(applicationResponse.data || []);
-      setGroupChats(dashboardResponse?.data?.activeGroupChats || []);
-    } catch (error) {
-      setPageError(error?.response?.data?.message || 'Unable to load organisation courses and applications.');
-    } finally {
-      setLoading(false);
-    }
-  }, [canManageTeam]);
-
-  useEffect(() => {
-    void Promise.resolve().then(loadBaseData);
-  }, [loadBaseData]);
-
-  useEffect(() => {
-    if (period === 'custom' && (!customRange.from || !customRange.to || customRange.from > customRange.to)) {
-      return undefined;
-    }
-
-    let active = true;
-    void Promise.resolve()
-      .then(() => {
-        if (!active) return null;
-        setOverviewLoading(true);
-        setOverviewError('');
-        return getOrgDashboardOverview(reportingParams);
-      })
-      .then((response) => {
-        if (active && response) setOverview(response.data);
-      })
-      .catch((error) => {
-        if (active) setOverviewError(error?.response?.data?.message || 'Unable to load impact and operations metrics.');
-      })
-      .finally(() => {
-        if (active) setOverviewLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [reportingParams, period, customRange]);
+  const coursesQuery = useOrgCoursesQuery();
+  const applicationsQuery = useOrgApplicationsQuery();
+  const workspaceQuery = useQuery({
+    queryKey: queryKeys.private.organisationWorkspace(userId),
+    queryFn: ({ signal }) => getOrgDashboard(undefined, { signal }),
+    enabled: Boolean(userId && canManageTeam),
+    staleTime: 60 * 1000
+  });
+  const customRangeValid = period !== 'custom'
+    || Boolean(customRange.from && customRange.to && customRange.from <= customRange.to);
+  const overviewQuery = useQuery({
+    queryKey: queryKeys.private.organisationOverview(userId, reportingParams),
+    queryFn: ({ signal }) => getOrgDashboardOverview(reportingParams, { signal }),
+    enabled: Boolean(userId && customRangeValid),
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000
+  });
+  const courses = coursesQuery.data?.data || [];
+  const applications = applicationsQuery.data?.data || [];
+  const groupChats = workspaceQuery.data?.data?.activeGroupChats || [];
+  const overview = overviewQuery.data?.data || null;
+  const loading = coursesQuery.isPending
+    || applicationsQuery.isPending
+    || (canManageTeam && workspaceQuery.isPending);
+  const overviewLoading = overviewQuery.isFetching;
+  const pageError = coursesQuery.isError
+    ? coursesQuery.error?.response?.data?.message || 'Unable to load organisation courses.'
+    : applicationsQuery.isError
+      ? applicationsQuery.error?.response?.data?.message || 'Unable to load organisation applications.'
+      : workspaceQuery.isError
+        ? workspaceQuery.error?.response?.data?.message || 'Unable to load organisation workspace.'
+        : '';
+  const overviewError = overviewQuery.isError
+    ? overviewQuery.error?.response?.data?.message
+      || 'Unable to load impact and operations metrics.'
+    : '';
 
   const handleDownloadReport = async () => {
     setReporting(true);
@@ -177,7 +158,7 @@ const Dashboard = () => {
     }
   };
 
-  if (loading) return <Loader />;
+  if (loading) return <Loader message="Loading your organisation dashboard..." />;
 
   const summary = overview?.summary;
   const customRangeInvalid = period === 'custom'
@@ -270,7 +251,18 @@ const Dashboard = () => {
         {pageError && (
           <div className="org-command__alert" role="alert">
             <span>{pageError}</span>
-            <button type="button" onClick={loadBaseData}>Retry</button>
+            <button
+              type="button"
+              onClick={() => {
+                void Promise.all([
+                  coursesQuery.refetch(),
+                  applicationsQuery.refetch(),
+                  ...(canManageTeam ? [workspaceQuery.refetch()] : [])
+                ]);
+              }}
+            >
+              Retry
+            </button>
           </div>
         )}
         {dashboardOverviewError && <p className="org-command__alert" role="alert">{dashboardOverviewError}</p>}

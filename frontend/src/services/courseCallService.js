@@ -10,8 +10,8 @@ export const getCallSession = async (callSessionId) => {
   return response.data;
 };
 
-export const getActiveCourseCall = async (courseId) => {
-  const response = await api.get(`/call-sessions/course/${courseId}/active`);
+export const getActiveCourseCall = async (courseId, config = {}) => {
+  const response = await api.get(`/call-sessions/course/${courseId}/active`, config);
   return response.data;
 };
 

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import useAuth from '../../hooks/useAuth';
 import { createOrgMember, getOrgDashboard, updateOrgMember } from '../../services/orgDashboardService';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import {
   OrgPageHeader,
   OrgStatCard,
@@ -14,35 +16,23 @@ import '../../components/organisation/orgWorkspace.css';
 const Team = () => {
   const { user } = useAuth();
   const canManage = ['organisation', 'org_admin'].includes(user?.role);
-  const [members, setMembers] = useState([]);
-  const [staffCount, setStaffCount] = useState(0);
-  const [traineeCount, setTraineeCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const userId = getUserCacheKey(user);
+  const queryClient = useQueryClient();
+  const workspaceQuery = useQuery({
+    queryKey: queryKeys.private.organisationWorkspace(userId),
+    queryFn: ({ signal }) => getOrgDashboard(undefined, { signal }),
+    enabled: Boolean(userId && canManage),
+    staleTime: 60 * 1000
+  });
+  const workspace = workspaceQuery.data?.data || {};
+  const members = workspace.teamMembers || [];
+  const staffCount = workspace.staffCount || 0;
+  const traineeCount = workspace.traineeCount || 0;
+  const loading = canManage && workspaceQuery.isPending;
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState('');
   const [form, setForm] = useState({ fullName: '', email: '', password: '', role: 'staff' });
-
-  const fetchTeam = async () => {
-    try {
-      const response = await getOrgDashboard();
-      setMembers(response.data?.teamMembers || []);
-      setStaffCount(response.data?.staffCount || 0);
-      setTraineeCount(response.data?.traineeCount || 0);
-    } catch (err) {
-      setError(err?.response?.data?.message || 'Unable to load organisation team.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (canManage) {
-      void Promise.resolve().then(fetchTeam);
-    } else {
-      void Promise.resolve().then(() => setLoading(false));
-    }
-  }, [canManage]);
 
   const handleCreate = async (event) => {
     event.preventDefault();
@@ -50,11 +40,12 @@ const Team = () => {
     setNotice('');
     setBusyId('create');
     try {
-      const response = await createOrgMember(form);
-      setMembers((current) => [{ ...response.data, _id: response.data.id }, ...current]);
+      await createOrgMember(form);
       setForm({ fullName: '', email: '', password: '', role: 'staff' });
       setNotice('Team member created.');
-      await fetchTeam();
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.private.organisationWorkspace(userId)
+      });
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to create team member.');
     } finally {
@@ -68,8 +59,10 @@ const Team = () => {
     setNotice('');
     try {
       await updateOrgMember(member._id, patch);
-      setMembers((current) => current.map((item) => item._id === member._id ? { ...item, ...patch } : item));
       setNotice('Team member updated.');
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.private.organisationWorkspace(userId)
+      });
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to update team member.');
     } finally {
@@ -78,6 +71,9 @@ const Team = () => {
   };
 
   if (loading) return <Loader />;
+  const pageError = error || (workspaceQuery.isError
+    ? workspaceQuery.error?.response?.data?.message || 'Unable to load organisation team.'
+    : '');
 
   return (
     <div className="fh-page">
@@ -97,7 +93,7 @@ const Team = () => {
           />
         ) : (
           <>
-            {error && <p className="learning-alert" role="alert">{error}</p>}
+            {pageError && <p className="learning-alert" role="alert">{pageError}</p>}
             {notice && <p className="learning-preview-notice" role="status">{notice}</p>}
             <section className="org-stats-grid" aria-label="Team summary">
               <OrgStatCard label="Team members" value={members.length} />

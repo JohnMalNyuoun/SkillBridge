@@ -1,39 +1,32 @@
-import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import PublicSiteLayout from '../components/PublicSiteLayout';
 import { getPublicCourse } from '../services/courseService';
+import Loader from '../components/common/Loader';
+import { queryKeys } from '../lib/queryClient';
 import { COURSE_CATEGORIES, DELIVERY_MODES } from '../utils/constants';
 import { resolveImageUrl } from '../utils/imageUrl';
 import './publicPages.css';
 
 const PublicCourseDetail = () => {
   const { id } = useParams();
-  const [course, setCourse] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    getPublicCourse(id)
-      .then((response) => {
-        if (active) setCourse(response.data);
-      })
-      .catch((err) => {
-        if (active) setError(err?.response?.data?.message || 'This course could not be loaded.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [id]);
+  const courseQuery = useQuery({
+    queryKey: queryKeys.public.course(id),
+    queryFn: ({ signal }) => getPublicCourse(id, { signal }),
+    enabled: Boolean(id),
+    staleTime: 5 * 60 * 1000
+  });
+  const course = courseQuery.data?.data || null;
+  const loading = courseQuery.isPending;
+  const error = courseQuery.isError
+    ? courseQuery.error?.response?.data?.message || 'This course could not be loaded.'
+    : '';
 
   return (
     <PublicSiteLayout>
       <main className="public-page public-page--narrow">
         {loading ? (
-          <p className="public-page__state" role="status">Loading course…</p>
+          <Loader message="Loading course details..." />
         ) : error || !course ? (
           <section className="public-info-card">
             <h1>Course unavailable</h1>

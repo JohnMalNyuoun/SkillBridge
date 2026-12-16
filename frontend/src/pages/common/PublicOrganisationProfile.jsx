@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
@@ -6,7 +6,7 @@ import ShareButton from '../../components/common/ShareButton';
 import api from '../../services/api';
 import * as followService from '../../services/followService';
 import { addCourseComment, toggleCourseReaction } from '../../services/courseService';
-import { getMyApplications } from '../../services/applicationService';
+import useMyApplicationsQuery from '../../hooks/useMyApplicationsQuery';
 import useAuth from '../../hooks/useAuth';
 import { resolveImageUrl } from '../../utils/imageUrl';
 import { COURSE_CATEGORIES } from '../../utils/constants';
@@ -14,6 +14,7 @@ import { COURSE_CATEGORIES } from '../../utils/constants';
 const PublicOrganisationProfile = () => {
   const { id } = useParams();
   const { user } = useAuth();
+  const applicationsQuery = useMyApplicationsQuery(user?.role === 'youth');
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -21,12 +22,16 @@ const PublicOrganisationProfile = () => {
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [posts, setPosts] = useState([]);
-  const [appliedCourseIds, setAppliedCourseIds] = useState(new Set());
   const [commentDrafts, setCommentDrafts] = useState({});
   const [commentOpen, setCommentOpen] = useState({});
   const [reactingCourseId, setReactingCourseId] = useState('');
   const [commentingCourseId, setCommentingCourseId] = useState('');
   const [postError, setPostError] = useState('');
+  const appliedCourseIds = useMemo(() => new Set(
+    (applicationsQuery.data?.data || [])
+      .map((application) => String(application.course?._id || application.course || ''))
+      .filter(Boolean)
+  ), [applicationsQuery.data]);
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -45,16 +50,6 @@ const PublicOrganisationProfile = () => {
           setIsFollowing(statusRes.data.data.isFollowing);
         }
 
-        if (user?.role === 'youth') {
-          try {
-            const applicationsRes = await getMyApplications();
-            setAppliedCourseIds(new Set(
-              (applicationsRes.data || []).map((application) => application.course?._id).filter(Boolean)
-            ));
-          } catch (applicationsError) {
-            setPostError(applicationsError.response?.data?.message || 'Unable to load your course applications');
-          }
-        }
       } catch (err) {
         setError(err.response?.data?.message || 'Failed to load profile');
       } finally {
@@ -270,9 +265,9 @@ const PublicOrganisationProfile = () => {
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: '0 0 8px' }}>
                   Courses posted by this organisation.
                 </p>
-                {postError && (
+                {(postError || applicationsQuery.isError) && (
                   <p role="alert" style={{ color: 'var(--danger-text)', fontSize: '0.84rem', margin: '0 0 10px' }}>
-                    {postError}
+                    {postError || 'Your application status could not be checked.'}
                   </p>
                 )}
                 {posts.length === 0 ? (

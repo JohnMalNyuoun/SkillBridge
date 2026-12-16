@@ -1,41 +1,21 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
-import Loader from '../../components/common/Loader';
 import { NotificationContext } from '../../context/NotificationContext';
-import { getYouthCertificates } from '../../services/certificateService';
-import { getMyApplications } from '../../services/applicationService';
-import { getCourseClassroom, getLearnerCourseSessions } from '../../services/courseService';
+import { getYouthDashboardSummary } from '../../services/dashboardService';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import useAuth from '../../hooks/useAuth';
 import { resolveImageUrl } from '../../utils/imageUrl';
 import './Home.css';
 
 const EMPTY_DASHBOARD = {
   courses: [],
-  certificates: [],
-  sessions: [],
-  loadedAt: 0
-};
-
-const getCourseProgress = (courseRecord) => {
-  const lessons = (courseRecord.classroom?.course?.curriculum || [])
-    .flatMap((section) => section.lessons || []);
-  const lessonIds = new Set(lessons.map((lesson) => String(lesson.id)));
-  const completedLessons = (courseRecord.classroom?.learningProgress?.completedLessons || [])
-    .filter((lesson) => lessonIds.has(String(lesson.lessonId)));
-  const completedIds = new Set(completedLessons.map((lesson) => String(lesson.lessonId)));
-  const completed = courseRecord.application.completionStatus === 'completed'
-    ? lessons.length
-    : completedIds.size;
-
-  return {
-    lessons,
-    completedLessons,
-    completedIds,
-    completed,
-    total: lessons.length,
-    percent: lessons.length ? Math.round((completed / lessons.length) * 100) : 0
-  };
+  upcomingSessions: [],
+  upcomingAssessments: [],
+  recentActivities: [],
+  certificates: { issuedCount: 0, recent: [] },
+  sectionErrors: []
 };
 
 const formatDate = (value, options = { month: 'short', day: 'numeric' }) => {
@@ -59,94 +39,28 @@ const getInitials = (name) => name
 
 const Home = () => {
   const { user } = useAuth();
+  const userId = getUserCacheKey(user);
   const { unreadCount = 0 } = useContext(NotificationContext) || {};
-  const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [partialErrors, setPartialErrors] = useState([]);
   const [photoFailed, setPhotoFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-
-    const loadDashboard = async () => {
-      setLoading(true);
-      setError('');
-      setPartialErrors([]);
-
-      try {
-        const [applicationsResult, certificatesResult] = await Promise.allSettled([
-          getMyApplications(),
-          getYouthCertificates()
-        ]);
-
-        if (applicationsResult.status === 'rejected') {
-          throw applicationsResult.reason;
-        }
-
-        const applications = applicationsResult.value?.data || [];
-        const acceptedApplications = applications.filter((application) => (
-          application.status === 'accepted' && application.course?._id
-        ));
-        const issues = [];
-
-        const courseResults = await Promise.all(acceptedApplications.map(async (application) => {
-          const [classroomResult, sessionsResult] = await Promise.allSettled([
-            getCourseClassroom(application.course._id),
-            getLearnerCourseSessions(application.course._id)
-          ]);
-
-          if (classroomResult.status === 'rejected') {
-            issues.push(`Progress for ${application.course.title || 'an enrolled course'} could not be loaded.`);
-          }
-          if (sessionsResult.status === 'rejected') {
-            issues.push(`Schedule for ${application.course.title || 'an enrolled course'} could not be loaded.`);
-          }
-
-          return {
-            application,
-            classroom: classroomResult.status === 'fulfilled' ? classroomResult.value?.data : null,
-            sessions: sessionsResult.status === 'fulfilled' ? sessionsResult.value?.data || [] : []
-          };
-        }));
-
-        if (certificatesResult.status === 'rejected') {
-          issues.push('Your certificate records could not be loaded.');
-        }
-
-        if (!active) return;
-        setDashboard({
-          courses: courseResults,
-          certificates: certificatesResult.status === 'fulfilled'
-            ? certificatesResult.value?.data || []
-            : [],
-          loadedAt: Date.now(),
-          sessions: courseResults.flatMap((courseRecord) => (
-            (Array.isArray(courseRecord.sessions) ? courseRecord.sessions : []).map((session) => ({
-              ...session,
-              courseTitle: courseRecord.classroom?.course?.title
-                || courseRecord.application.course.title
-                || 'Enrolled course',
-              courseId: courseRecord.application.course._id,
-              completionStatus: courseRecord.application.completionStatus
-            }))
-          ))
-        });
-        setPartialErrors(issues);
-      } catch (loadError) {
-        if (active) {
-          setError(loadError?.response?.data?.message || 'Unable to load your learning dashboard.');
-        }
-      } finally {
-        if (active) setLoading(false);
+  const dashboardQuery = useQuery({
+    queryKey: queryKeys.private.youthDashboard(userId),
+    queryFn: async ({ signal }) => {
+      const response = await getYouthDashboardSummary(undefined, { signal });
+      if (!Array.isArray(response?.data?.courses)) {
+        throw new Error('The dashboard summary response is invalid.');
       }
-    };
-
-    void loadDashboard();
-    return () => {
-      active = false;
-    };
-  }, []);
+      return response.data;
+    },
+    enabled: Boolean(userId),
+    staleTime: 45 * 1000
+  });
+  const dashboard = { ...EMPTY_DASHBOARD, ...(dashboardQuery.data || {}) };
+  const loading = dashboardQuery.isPending;
+  const error = dashboardQuery.isError
+    ? dashboardQuery.error?.response?.data?.message || dashboardQuery.error?.message
+      || 'Unable to load your learning dashboard.'
+    : '';
+  const partialErrors = (dashboard.sectionErrors || []).map((section) => section.message);
 
   const displayName = getDisplayName(user);
   const today = new Date();
@@ -156,198 +70,57 @@ const Home = () => {
     day: 'numeric'
   });
 
-  const acceptedCourses = dashboard.courses.map((courseRecord) => {
-    const progress = getCourseProgress(courseRecord);
-    return {
-      ...courseRecord,
-      progress,
-      course: {
-        ...courseRecord.application.course,
-        ...courseRecord.classroom?.course,
-        organisation: courseRecord.application.organisation
-      }
-    };
-  });
-
-  const issuedCertificates = dashboard.certificates.filter((certificate) => certificate.status === 'issued');
-  const completedCourses = acceptedCourses.filter((courseRecord) => (
-    courseRecord.application.completionStatus === 'completed'
-  ));
-  const inProgressCourses = acceptedCourses.filter((courseRecord) => (
-    courseRecord.application.completionStatus !== 'completed'
-  ));
-  const totalLessons = acceptedCourses.reduce((total, courseRecord) => (
-    total + courseRecord.progress.total
+  const enrolledCourses = dashboard.courses || [];
+  const completedCourses = enrolledCourses.filter((course) => course.completionStatus === 'completed');
+  const inProgressCourses = enrolledCourses.filter((course) => course.completionStatus !== 'completed');
+  const totalLessons = enrolledCourses.reduce((total, course) => (
+    total + course.progress.totalLessons
   ), 0);
-  const completedLessons = acceptedCourses.reduce((total, courseRecord) => (
-    total + courseRecord.progress.completed
+  const completedLessons = enrolledCourses.reduce((total, course) => (
+    total + course.progress.completedLessons
   ), 0);
   const remainingLessons = Math.max(0, totalLessons - completedLessons);
   const overallProgress = totalLessons ? Math.round((completedLessons / totalLessons) * 100) : 0;
 
   const continueCourses = [...inProgressCourses]
     .sort((left, right) => (
-      new Date(right.classroom?.learningProgress?.lastAccessedAt || 0)
-      - new Date(left.classroom?.learningProgress?.lastAccessedAt || 0)
+      new Date(right.progress.lastAccessedAt || 0)
+      - new Date(left.progress.lastAccessedAt || 0)
     ))
     .slice(0, 4);
 
-  const upcomingActivities = (() => {
-    const now = dashboard.loadedAt;
-    const sessions = dashboard.sessions
-      .filter((session) => (
-        session.status === 'scheduled'
-        && session.completionStatus !== 'completed'
-        && new Date(session.startAt).getTime() >= now
-      ))
-      .map((session) => ({
-        id: `session-${session._id}`,
-        title: session.title,
-        courseTitle: session.courseTitle,
-        courseId: session.courseId,
-        type: session.deliveryType === 'physical' ? 'Classroom session' : 'Live learning session',
-        date: session.startAt,
-        href: `/courses/${session.courseId}/classroom`
-      }));
-
-    const outstandingAssessments = acceptedCourses
-      .filter((courseRecord) => courseRecord.application.completionStatus !== 'completed')
-      .flatMap((courseRecord) => {
-        const submissions = courseRecord.classroom?.learningProgress?.assessmentSubmissions || [];
-        const submittedAssessmentIds = new Set(submissions.map((submission) => (
-          `${submission.lessonId}:${submission.blockId}`
-        )));
-
-        return courseRecord.progress.lessons.flatMap((lesson) => (
-          (lesson.contentBlocks || [])
-            .filter((block) => (
-              block.type === 'assessment'
-              && !submittedAssessmentIds.has(`${lesson.id}:${block.id}`)
-            ))
-            .map((block) => ({
-              id: `assessment-${courseRecord.application.course._id}-${lesson.id}-${block.id}`,
-              title: block.content?.title || 'Learning assessment',
-              courseTitle: courseRecord.course.title || 'Enrolled course',
-              courseId: courseRecord.application.course._id,
-              type: block.content?.kind === 'assignment' ? 'Assignment' : 'Quiz',
-              date: block.content?.dueAt || null,
-              href: `/courses/${courseRecord.application.course._id}/classroom`
-            }))
-        ));
-      });
-
-    return [...sessions, ...outstandingAssessments]
-      .sort((left, right) => {
-        if (!left.date) return right.date ? 1 : 0;
-        if (!right.date) return -1;
-        return new Date(left.date) - new Date(right.date);
-      })
-      .slice(0, 5);
-  })();
-
-  const recentActivities = (() => {
-    const activities = [];
-
-    acceptedCourses.forEach((courseRecord) => {
-      const courseTitle = courseRecord.course.title || 'Enrolled course';
-      const progress = courseRecord.classroom?.learningProgress || {};
-
-      (courseRecord.application.timeline || [])
-        .filter((entry) => entry.status === 'accepted' && entry.timestamp)
-        .forEach((entry) => {
-          activities.push({
-            id: `enrolled-${courseRecord.application._id}`,
-            title: 'Started a new course',
-            courseTitle,
-            date: entry.timestamp,
-            type: 'Course'
-          });
-        });
-
-      courseRecord.progress.lessons.forEach((lesson) => {
-        const completedRecord = courseRecord.progress.completedLessons.find(
-          (item) => String(item.lessonId) === String(lesson.id)
-        );
-        if (completedRecord?.completedAt) {
-          activities.push({
-            id: `lesson-${courseRecord.application.course._id}-${lesson.id}`,
-            title: `Completed ${lesson.title || 'a lesson'}`,
-            courseTitle,
-            date: completedRecord.completedAt,
-            type: 'Lesson'
-          });
-        }
-
-        (progress.assessmentSubmissions || [])
-          .filter((submission) => String(submission.lessonId) === String(lesson.id))
-          .forEach((submission) => {
-            const block = (lesson.contentBlocks || []).find(
-              (item) => String(item.id) === String(submission.blockId)
-            );
-            activities.push({
-              id: `submission-${courseRecord.application.course._id}-${submission.id}`,
-              title: `Submitted ${block?.content?.title || 'an assessment'}`,
-              courseTitle,
-              date: submission.submittedAt,
-              type: 'Assessment'
-            });
-          });
-      });
-
-      if (progress.lastAccessedAt && progress.currentLessonId) {
-        const currentLesson = courseRecord.progress.lessons.find(
-          (lesson) => String(lesson.id) === String(progress.currentLessonId)
-        );
-        activities.push({
-          id: `access-${courseRecord.application.course._id}`,
-          title: currentLesson?.title
-            ? `Continued ${currentLesson.title}`
-            : 'Continued learning',
-          courseTitle,
-          date: progress.lastAccessedAt,
-          type: 'Course'
-        });
-      }
-    });
-
-    dashboard.sessions
-      .filter((session) => (
-        ['present', 'late'].includes(session.attendance?.status)
-        && session.attendance?.checkedInAt
-      ))
-      .forEach((session) => {
-        activities.push({
-          id: `attendance-${session._id}`,
-          title: `Attended ${session.title}`,
-          courseTitle: session.courseTitle,
-          date: session.attendance.checkedInAt,
-          type: 'Class'
-        });
-      });
-
-    issuedCertificates.forEach((certificate) => {
-      activities.push({
-        id: `certificate-${certificate._id}`,
-        title: 'Earned a certificate',
-        courseTitle: certificate.snapshot?.courseTitle || certificate.course?.title || 'Course',
-        date: certificate.issueDate,
-        type: 'Achievement'
-      });
-    });
-
-    return activities
-      .filter((activity) => activity.date && !Number.isNaN(new Date(activity.date).getTime()))
-      .sort((left, right) => new Date(right.date) - new Date(left.date))
-      .slice(0, 6);
-  })();
-
-  if (loading) return <Loader />;
+  const upcomingActivities = [
+    ...(dashboard.upcomingSessions || []).map((session) => ({
+      id: `session-${session.id}`,
+      title: session.title,
+      courseTitle: session.courseTitle,
+      courseId: session.courseId,
+      type: session.deliveryType === 'physical' ? 'Classroom session' : 'Live learning session',
+      date: session.startAt,
+      href: `/courses/${session.courseId}/classroom`
+    })),
+    ...(dashboard.upcomingAssessments || []).map((assessment) => ({
+      id: assessment.id,
+      title: assessment.title,
+      courseTitle: assessment.courseTitle,
+      courseId: assessment.courseId,
+      type: assessment.type,
+      date: assessment.dueAt,
+      href: `/courses/${assessment.courseId}/classroom`
+    }))
+  ].sort((left, right) => {
+    if (!left.date) return right.date ? 1 : 0;
+    if (!right.date) return -1;
+    return new Date(left.date) - new Date(right.date);
+  }).slice(0, 5);
+  const recentActivities = dashboard.recentActivities || [];
+  const recentCertificates = dashboard.certificates?.recent || [];
 
   const statCards = [
-    { label: 'Enrolled courses', value: acceptedCourses.length, icon: '▤', tone: 'green' },
+    { label: 'Enrolled courses', value: enrolledCourses.length, icon: '▤', tone: 'green' },
     { label: 'In progress', value: inProgressCourses.length, icon: '◷', tone: 'blue' },
     { label: 'Completed', value: completedCourses.length, icon: '✓', tone: 'mint' },
-    { label: 'Certificates', value: issuedCertificates.length, icon: '◇', tone: 'gold' }
+    { label: 'Certificates', value: dashboard.certificates?.issuedCount || 0, icon: '◇', tone: 'gold' }
   ];
 
   return (
@@ -400,7 +173,9 @@ const Home = () => {
           {statCards.map((card) => (
             <article className={`learning-stat learning-stat--${card.tone}`} key={card.label}>
               <span className="learning-stat__icon" aria-hidden="true">{card.icon}</span>
-              <span className="learning-stat__value">{error ? '—' : card.value}</span>
+              <span className="learning-stat__value">
+                {loading ? '…' : error ? '—' : card.value}
+              </span>
               <span className="learning-stat__label">{card.label}</span>
             </article>
           ))}
@@ -413,7 +188,9 @@ const Home = () => {
                 <p className="learning-dashboard__eyebrow">Your journey</p>
                 <h2 id="overall-progress-title">Overall learning progress</h2>
               </div>
-              <strong className="learning-progress-panel__percent">{overallProgress}%</strong>
+              <strong className="learning-progress-panel__percent">
+                {loading ? '…' : error ? '—' : `${overallProgress}%`}
+              </strong>
             </div>
             <progress
               className="learning-progress-bar"
@@ -428,8 +205,8 @@ const Home = () => {
             </p>
           </div>
           <div className="learning-progress-panel__totals">
-            <div><strong>{completedLessons}</strong><span>Lessons completed</span></div>
-            <div><strong>{remainingLessons}</strong><span>Lessons remaining</span></div>
+            <div><strong>{loading ? '…' : error ? '—' : completedLessons}</strong><span>Lessons completed</span></div>
+            <div><strong>{loading ? '…' : error ? '—' : remainingLessons}</strong><span>Lessons remaining</span></div>
           </div>
         </section>
 
@@ -443,7 +220,11 @@ const Home = () => {
               <Link to="/my-courses">View all my courses</Link>
             </div>
 
-            {continueCourses.length === 0 ? (
+            {loading ? (
+              <div className="learning-dashboard__empty"><strong>Loading your courses…</strong></div>
+            ) : error ? (
+              <div className="learning-dashboard__empty"><strong>Courses are temporarily unavailable.</strong></div>
+            ) : continueCourses.length === 0 ? (
               <div className="learning-dashboard__empty">
                 <strong>No courses in progress yet</strong>
                 <p>Accepted courses will appear here when you are ready to learn.</p>
@@ -451,12 +232,12 @@ const Home = () => {
               </div>
             ) : (
               <div className="learning-continue-list">
-                {continueCourses.map((courseRecord) => {
-                  const { course, progress, classroom } = courseRecord;
+                {continueCourses.map((course) => {
+                  const { progress } = course;
                   const cover = resolveImageUrl(course.coverImage);
-                  const lastAccessed = classroom?.learningProgress?.lastAccessedAt;
+                  const lastAccessed = progress.lastAccessedAt;
                   return (
-                    <article className="learning-continue-card" key={courseRecord.application.course._id}>
+                    <article className="learning-continue-card" key={course.courseId}>
                       {cover ? (
                         <img className="learning-continue-card__cover" src={cover} alt="" loading="lazy" />
                       ) : (
@@ -464,9 +245,9 @@ const Home = () => {
                       )}
                       <div className="learning-continue-card__content">
                         <h3>{course.title || 'Enrolled course'}</h3>
-                        <p>{course.organisation?.name || 'Your learning provider'}</p>
+                        <p>{course.organisationName || 'Your learning provider'}</p>
                         <div className="learning-continue-card__progress-label">
-                          <span>{progress.completed} of {progress.total} lessons</span>
+                          <span>{progress.completedLessons} of {progress.totalLessons} lessons</span>
                           <strong>{progress.percent}%</strong>
                         </div>
                         <progress
@@ -481,7 +262,7 @@ const Home = () => {
                       </div>
                       <Link
                         className="learning-dashboard__button"
-                        to={`/courses/${courseRecord.application.course._id}/classroom`}
+                        to={`/courses/${course.courseId}/classroom`}
                       >
                         Continue
                       </Link>
@@ -500,7 +281,15 @@ const Home = () => {
               </div>
               <Link to="/learning/schedule">Schedule</Link>
             </div>
-            {upcomingActivities.length === 0 ? (
+            {loading ? (
+              <div className="learning-dashboard__empty learning-dashboard__empty--compact">
+                <strong>Loading upcoming activities…</strong>
+              </div>
+            ) : error ? (
+              <div className="learning-dashboard__empty learning-dashboard__empty--compact">
+                <strong>Upcoming activities are temporarily unavailable.</strong>
+              </div>
+            ) : upcomingActivities.length === 0 ? (
               <div className="learning-dashboard__empty learning-dashboard__empty--compact">
                 <strong>You&apos;re all caught up!</strong>
                 <p>No upcoming sessions or outstanding assessments.</p>
@@ -538,7 +327,15 @@ const Home = () => {
               </div>
               <Link to="/learning/progress">Learning progress</Link>
             </div>
-            {recentActivities.length === 0 ? (
+            {loading ? (
+              <div className="learning-dashboard__empty learning-dashboard__empty--compact">
+                <strong>Loading recent activity…</strong>
+              </div>
+            ) : error ? (
+              <div className="learning-dashboard__empty learning-dashboard__empty--compact">
+                <strong>Recent activity is temporarily unavailable.</strong>
+              </div>
+            ) : recentActivities.length === 0 ? (
               <div className="learning-dashboard__empty learning-dashboard__empty--compact">
                 <strong>Your activity will show here</strong>
                 <p>Completed lessons, submitted assessments, and earned certificates will appear here.</p>
@@ -573,29 +370,37 @@ const Home = () => {
               </div>
               <Link to="/learning/certificates">View all achievements</Link>
             </div>
-            {issuedCertificates.length === 0 && completedCourses.length === 0 ? (
+            {loading ? (
+              <div className="learning-dashboard__empty learning-dashboard__empty--compact">
+                <strong>Loading achievements…</strong>
+              </div>
+            ) : error ? (
+              <div className="learning-dashboard__empty learning-dashboard__empty--compact">
+                <strong>Achievements are temporarily unavailable.</strong>
+              </div>
+            ) : recentCertificates.length === 0 && completedCourses.length === 0 ? (
               <div className="learning-dashboard__empty learning-dashboard__empty--compact">
                 <strong>Your achievements start here</strong>
                 <p>Earned certificates and completed courses will be collected here.</p>
               </div>
             ) : (
               <ul className="learning-achievement-list">
-                {issuedCertificates.slice(0, 3).map((certificate) => (
-                  <li key={certificate._id}>
+                {recentCertificates.slice(0, 3).map((certificate) => (
+                  <li key={certificate.id}>
                     <span className="learning-achievement-list__icon" aria-hidden="true">◇</span>
                     <span>
-                      <strong>{certificate.snapshot?.courseTitle || certificate.course?.title || 'Course certificate'}</strong>
+                      <strong>{certificate.courseTitle || 'Course certificate'}</strong>
                       <small>Certificate earned · {formatDate(certificate.issueDate)}</small>
                     </span>
                   </li>
                 ))}
-                {completedCourses.slice(0, Math.max(0, 3 - issuedCertificates.length)).map((courseRecord) => (
-                  <li key={`completed-${courseRecord.application.course._id}`}>
+                {completedCourses.slice(0, Math.max(0, 3 - recentCertificates.length)).map((course) => (
+                  <li key={`completed-${course.courseId}`}>
                     <span className="learning-achievement-list__icon" aria-hidden="true">✓</span>
                     <span>
-                      <strong>{courseRecord.course.title || 'Course completed'}</strong>
-                      <small>Course completed{courseRecord.application.completionMarkedAt
-                        ? ` · ${formatDate(courseRecord.application.completionMarkedAt)}`
+                      <strong>{course.title || 'Course completed'}</strong>
+                      <small>Course completed{course.completionMarkedAt
+                        ? ` · ${formatDate(course.completionMarkedAt)}`
                         : ''}</small>
                     </span>
                   </li>

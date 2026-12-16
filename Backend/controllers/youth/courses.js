@@ -1,8 +1,10 @@
 const mongoose = require('mongoose');
 const Course = require('../../models/course');
 const Application = require('../../models/Application');
-const posthog = require('../../config/posthog');
 const CourseEngagement = require('../../models/CourseEngagement');
+const Organisation = require('../../models/Organisation');
+const User = require('../../models/Users');
+const posthog = require('../../config/posthog');
 const { success, error } = require('../../utils/apiResponse');
 const {
   serializeLearnerContentBlocks,
@@ -24,6 +26,50 @@ const linkedCourseVisibility = {
   ]
 };
 
+const courseCategories = new Set([
+  'technology',
+  'business',
+  'health',
+  'education',
+  'vocational',
+  'language',
+  'leadership',
+  'other'
+]);
+const deliveryModes = new Set(['in_person', 'online', 'hybrid']);
+const courseLevels = new Set(['beginner', 'intermediate', 'advanced', 'all_levels']);
+const targetAudiences = new Set(['refugee', 'host_community', 'both']);
+const courseSorts = {
+  popular: { filledSlots: -1, createdAt: -1, _id: 1 },
+  highestRated: { createdAt: -1, _id: 1 },
+  recent: { createdAt: -1, _id: 1 },
+  az: { title: 1, _id: 1 }
+};
+const courseCardFields = [
+  'title',
+  'description',
+  'category',
+  'location',
+  'deliveryMode',
+  'applicationDeadline',
+  'totalSlots',
+  'filledSlots',
+  'createdAt',
+  'estimatedDuration',
+  'difficultyLevel',
+  'coverImage',
+  'instructorInformation.name',
+  'organisation'
+].join(' ');
+
+const normalizePagination = (value, fallback, maximum) => {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.min(parsed, maximum);
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const ensureEngagement = async (courseId) => {
   let engagement = await CourseEngagement.findOne({ course: courseId });
 
@@ -43,7 +89,8 @@ const ensureEngagement = async (courseId) => {
 // @access  Youth
 const getAllCourses = async (req, res) => {
   try {
-    const { category, deliveryMode, targetAudience, search } = req.query;
+    const page = normalizePagination(req.query.page, 1, 1000);
+    const limit = normalizePagination(req.query.limit, 12, 50);
     const now = new Date();
 
     const filter = {
@@ -52,59 +99,131 @@ const getAllCourses = async (req, res) => {
       $and: [listedCourseVisibility]
     };
 
+    const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+    const deliveryMode = typeof req.query.deliveryMode === 'string'
+      ? req.query.deliveryMode.trim()
+      : '';
+    const difficultyLevel = typeof req.query.difficultyLevel === 'string'
+      ? req.query.difficultyLevel.trim()
+      : '';
+    const targetAudience = typeof req.query.targetAudience === 'string'
+      ? req.query.targetAudience.trim()
+      : '';
+    const sortBy = typeof req.query.sortBy === 'string' && req.query.sortBy
+      ? req.query.sortBy
+      : 'recent';
+    const rating = typeof req.query.rating === 'string' ? req.query.rating : 'all';
+    if (category && !courseCategories.has(category)) return error(res, 400, 'Invalid course category.');
+    if (deliveryMode && !deliveryModes.has(deliveryMode)) return error(res, 400, 'Invalid delivery mode.');
+    if (difficultyLevel && !courseLevels.has(difficultyLevel)) return error(res, 400, 'Invalid course level.');
+    if (targetAudience && !targetAudiences.has(targetAudience)) return error(res, 400, 'Invalid target audience.');
+    if (!Object.hasOwn(courseSorts, sortBy)) return error(res, 400, 'Invalid course sort option.');
+    if (!['all', 'unrated', '3', '4'].includes(rating)) return error(res, 400, 'Invalid course rating filter.');
+
     if (category) filter.category = category;
     if (deliveryMode) filter.deliveryMode = deliveryMode;
+    if (difficultyLevel) filter.difficultyLevel = difficultyLevel;
     if (targetAudience) filter.targetAudience = { $in: [targetAudience, 'both'] };
-    if (search) {
-      filter.$and.push({ $or: [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
-      ] });
+
+    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    if (rawSearch) {
+      const escapedSearch = escapeRegex(rawSearch.slice(0, 100));
+      const searchConditions = [
+        { title: { $regex: escapedSearch, $options: 'i' } },
+        { description: { $regex: escapedSearch, $options: 'i' } },
+        { location: { $regex: escapedSearch, $options: 'i' } },
+        { 'instructorInformation.name': { $regex: escapedSearch, $options: 'i' } }
+      ];
+      const organisations = await Organisation.find({
+        name: { $regex: escapedSearch, $options: 'i' }
+      }).select('_id').lean();
+      if (organisations.length) {
+        searchConditions.push({ organisation: { $in: organisations.map(({ _id }) => _id) } });
+      }
+      filter.$and.push({ $or: searchConditions });
     }
 
-    const courses = await Course.find(filter)
-      .select('title subtitle description category targetAudience gender location deliveryMode startDate endDate applicationDeadline totalSlots filledSlots createdAt estimatedDuration difficultyLevel language coverImage instructorInformation organisation')
-      .populate('organisation', 'name type location logo')
-      .sort({ createdAt: -1 });
+    if (rating === '3' || rating === '4') {
+      // The course schema has no rating source, so these filters currently match no courses.
+      filter._id = { $in: [] };
+    }
+
+    const [courses, total] = await Promise.all([
+      Course.find(filter)
+        .select(courseCardFields)
+        .populate('organisation', 'name')
+        .sort(courseSorts[sortBy])
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Course.countDocuments(filter)
+    ]);
 
     const courseIds = courses.map((course) => course._id);
-    const engagements = await CourseEngagement.find({ course: { $in: courseIds } })
-      .populate('comments.user', 'fullName photo')
-      .lean();
-
-    const engagementMap = engagements.reduce((acc, item) => {
-      acc[item.course.toString()] = item;
-      return acc;
-    }, {});
-
-    const enrichedCourses = courses.map((courseDoc) => {
-      const course = courseDoc.toObject();
-      const engagement = engagementMap[course._id.toString()];
-      const reactions = engagement?.reactions || [];
-      const comments = engagement?.comments || [];
-
-      const safeEngagement = {
-        reactionsCount: reactions.length,
-        commentsCount: comments.length,
-        reactedByMe: reactions.some((userId) => userId.toString() === req.user.id),
-        recentComments: comments
-          .slice(-3)
-          .reverse()
-          .map((comment) => ({
+    const engagementSummaries = courseIds.length
+      ? await CourseEngagement.aggregate([
+        { $match: { course: { $in: courseIds } } },
+        {
+          $project: {
+            course: 1,
+            reactionsCount: { $size: { $ifNull: ['$reactions', []] } },
+            commentsCount: { $size: { $ifNull: ['$comments', []] } },
+            reactedByMe: {
+              $in: [new mongoose.Types.ObjectId(req.user.id), { $ifNull: ['$reactions', []] }]
+            },
+            recentComments: {
+              $slice: [{ $reverseArray: { $ifNull: ['$comments', []] } }, 3]
+            }
+          }
+        }
+      ])
+      : [];
+    const commentUserIds = [...new Set(engagementSummaries.flatMap((engagement) => (
+      engagement.recentComments.map((comment) => String(comment.user))
+    )))];
+    const commentUsers = commentUserIds.length
+      ? await User.find({ _id: { $in: commentUserIds } }).select('fullName photo').lean()
+      : [];
+    const commentUserById = new Map(commentUsers.map((user) => [String(user._id), user]));
+    const engagementByCourseId = new Map(engagementSummaries.map((engagement) => [
+      String(engagement.course),
+      {
+        reactionsCount: engagement.reactionsCount,
+        commentsCount: engagement.commentsCount,
+        reactedByMe: engagement.reactedByMe,
+        recentComments: engagement.recentComments.map((comment) => {
+          const user = commentUserById.get(String(comment.user));
+          return {
             _id: comment._id,
             text: comment.text,
             createdAt: comment.createdAt,
             user: {
-              fullName: comment.user?.fullName || 'User',
-              photo: comment.user?.photo || null
+              fullName: user?.fullName || 'User',
+              photo: user?.photo || null
             }
-          }))
+          };
+        })
+      }
+    ]));
+    const resultCourses = courses.map((course) => {
+      const engagement = engagementByCourseId.get(String(course._id)) || {
+        reactionsCount: 0,
+        commentsCount: 0,
+        reactedByMe: false,
+        recentComments: []
       };
-
-      return serializeLearnerCourseSummary(course, safeEngagement);
+      return serializeLearnerCourseSummary(course, engagement);
     });
 
-    return success(res, 200, 'Courses fetched', enrichedCourses);
+    return success(res, 200, 'Courses fetched', {
+      courses: resultCourses,
+      pagination: {
+        page,
+        limit,
+        total,
+        pageCount: Math.max(1, Math.ceil(total / limit))
+      }
+    });
 
   } catch (err) {
     return error(res, 500, err.message);

@@ -4,7 +4,8 @@ import { Capacitor } from '@capacitor/core';
 const PwaServiceWorkerRegistration = () => {
   useEffect(() => {
     if (
-      Capacitor.isNativePlatform()
+      import.meta.env.DEV
+      || Capacitor.isNativePlatform()
       || !('serviceWorker' in navigator)
       || !window.isSecureContext
     ) {

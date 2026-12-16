@@ -1,50 +1,49 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import useAuth from './hooks/useAuth';
+import Loader from './components/common/Loader';
+import Seo from './components/common/Seo';
+import PwaServiceWorkerRegistration from './components/common/PwaServiceWorkerRegistration';
+import AndroidUpdateNotice from './components/common/AndroidUpdateNotice';
+import './components/admin/adminWorkspace.css';
 
-// Auth pages
-import YouthLogin from './pages/auth/YouthLogin';
-import YouthRegister from './pages/auth/YouthRegister';
-import OrgLogin from './pages/auth/OrgLogin';
-import OrgRegister from './pages/auth/OrgRegister';
-import OrgReinstate from './pages/auth/OrgReinstate';
-import PasswordRecovery from './pages/auth/PasswordRecovery';
-
-// Youth pages
-import YouthHome from './pages/youth/Home';
-import YouthCourses from './pages/youth/Courses';
-import MyCourses from './pages/youth/MyCourses';
-import GroupChats from './pages/youth/GroupChats';
-import CourseDetail from './pages/youth/CourseDetail';
-import YouthApplications from './pages/youth/Applications';
-import CourseCall from './pages/youth/CourseCall';
-import CourseDiscussion from './pages/youth/CourseDiscussion';
-import YouthNotifications from './pages/youth/Notifications';
-import YouthProfile from './pages/youth/Profile';
-import YouthSettings from './pages/youth/Settings';
-import YouthAccount from './pages/youth/Account';
-import YouthQuickAccess from './pages/youth/QuickAccess';
-import Preferences from './pages/youth/Preferences';
-import CourseClassroom from './pages/youth/CourseClassroom';
-import LearnerAttendance from './pages/learning/LearnerAttendance';
-import LearnerAssessments from './pages/learning/LearnerAssessments';
-import LearnerCertificates from './pages/learning/LearnerCertificates';
-
-// Organisation pages
-import OrgDashboard from './pages/organisation/Dashboard';
-import CourseAnalytics from './pages/organisation/CourseAnalytics';
-import OrgCourses from './pages/organisation/Courses';
-import OrgCourseForm from './pages/organisation/CourseForm';
-import OrgCourseDetail from './pages/organisation/CourseDetail';
-import OrgGroupChats from './pages/organisation/GroupChats';
-import OrgApplications from './pages/organisation/Applications';
-import OrgProfile from './pages/organisation/Profile';
-import OrgSettings from './pages/organisation/Settings';
-import InstructorDashboard from './pages/instructor/Dashboard';
-import InstructorClasses from './pages/instructor/Classes';
-import InstructorAssessments from './pages/instructor/Assessments';
-
-// Admin pages
+const YouthLogin = lazy(() => import('./pages/auth/YouthLogin'));
+const Landing = lazy(() => import('./pages/Landing'));
+const YouthRegister = lazy(() => import('./pages/auth/YouthRegister'));
+const OrgLogin = lazy(() => import('./pages/auth/OrgLogin'));
+const OrgRegister = lazy(() => import('./pages/auth/OrgRegister'));
+const OrgReinstate = lazy(() => import('./pages/auth/OrgReinstate'));
+const PasswordRecovery = lazy(() => import('./pages/auth/PasswordRecovery'));
+const YouthHome = lazy(() => import('./pages/youth/Home'));
+const YouthCourses = lazy(() => import('./pages/youth/Courses'));
+const MyCourses = lazy(() => import('./pages/youth/MyCourses'));
+const GroupChats = lazy(() => import('./pages/youth/GroupChats'));
+const CourseDetail = lazy(() => import('./pages/youth/CourseDetail'));
+const YouthApplications = lazy(() => import('./pages/youth/Applications'));
+const CourseCall = lazy(() => import('./pages/youth/CourseCall'));
+const CourseDiscussion = lazy(() => import('./pages/youth/CourseDiscussion'));
+const YouthNotifications = lazy(() => import('./pages/youth/Notifications'));
+const YouthProfile = lazy(() => import('./pages/youth/Profile'));
+const YouthSettings = lazy(() => import('./pages/youth/Settings'));
+const YouthAccount = lazy(() => import('./pages/youth/Account'));
+const YouthQuickAccess = lazy(() => import('./pages/youth/QuickAccess'));
+const Preferences = lazy(() => import('./pages/youth/Preferences'));
+const CourseClassroom = lazy(() => import('./pages/youth/CourseClassroom'));
+const LearnerAttendance = lazy(() => import('./pages/learning/LearnerAttendance'));
+const LearnerAssessments = lazy(() => import('./pages/learning/LearnerAssessments'));
+const LearnerCertificates = lazy(() => import('./pages/learning/LearnerCertificates'));
+const OrgDashboard = lazy(() => import('./pages/organisation/Dashboard'));
+const CourseAnalytics = lazy(() => import('./pages/organisation/CourseAnalytics'));
+const OrgCourses = lazy(() => import('./pages/organisation/Courses'));
+const OrgCourseForm = lazy(() => import('./pages/organisation/CourseForm'));
+const OrgCourseDetail = lazy(() => import('./pages/organisation/CourseDetail'));
+const OrgGroupChats = lazy(() => import('./pages/organisation/GroupChats'));
+const OrgApplications = lazy(() => import('./pages/organisation/Applications'));
+const OrgProfile = lazy(() => import('./pages/organisation/Profile'));
+const OrgSettings = lazy(() => import('./pages/organisation/Settings'));
+const InstructorDashboard = lazy(() => import('./pages/instructor/Dashboard'));
+const InstructorClasses = lazy(() => import('./pages/instructor/Classes'));
+const InstructorAssessments = lazy(() => import('./pages/instructor/Assessments'));
 const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
 const AdminOrganisations = lazy(() => import('./pages/admin/Organisations'));
 const AdminCourses = lazy(() => import('./pages/admin/Courses'));
@@ -56,30 +55,24 @@ const AdminUpdates = lazy(() => import('./pages/admin/Updates'));
 const PlannedFeature = lazy(() => import('./pages/admin/PlannedFeature'));
 const LearnerProgress = lazy(() => import('./pages/learning/LearnerProgress'));
 const LearnerSchedule = lazy(() => import('./pages/learning/LearnerSchedule'));
-import OrgNotifications from './pages/organisation/Notifications';
-import Landing from './pages/Landing';
-import Updates from './pages/Updates';
-import PublicCourseCatalogue from './pages/PublicCourseCatalogue';
-import PublicCourseDetail from './pages/PublicCourseDetail';
-import PublicInfoPage from './pages/PublicInfoPage';
-import Impact from './pages/organisation/Impact';
-import CourseOutcomes from './pages/organisation/CourseOutcomes';
-import OutcomeForm from './pages/youth/OutcomeForm';
-import Loader from './components/common/Loader';
-import PublicYouthProfile from './pages/common/PublicYouthProfile';
-import PublicOrganisationProfile from './pages/common/PublicOrganisationProfile';
-import Seo from './components/common/Seo';
-import CourseCallInvitationToast from './components/common/CourseCallInvitationToast';
-import GroupChatMessageToast from './components/common/GroupChatMessageToast';
-import PwaServiceWorkerRegistration from './components/common/PwaServiceWorkerRegistration';
-import AndroidUpdateNotice from './components/common/AndroidUpdateNotice';
-import Learners from './pages/organisation/Learners';
-import Team from './pages/organisation/Team';
-import Certificates from './pages/organisation/Certificates';
-import CertificateDesigner from './pages/organisation/CertificateDesigner';
-import PublicCertificateVerification from './pages/PublicCertificateVerification';
-import NotFound from './pages/NotFound';
-import './components/admin/adminWorkspace.css';
+const OrgNotifications = lazy(() => import('./pages/organisation/Notifications'));
+const Updates = lazy(() => import('./pages/Updates'));
+const PublicCourseCatalogue = lazy(() => import('./pages/PublicCourseCatalogue'));
+const PublicCourseDetail = lazy(() => import('./pages/PublicCourseDetail'));
+const PublicInfoPage = lazy(() => import('./pages/PublicInfoPage'));
+const Impact = lazy(() => import('./pages/organisation/Impact'));
+const CourseOutcomes = lazy(() => import('./pages/organisation/CourseOutcomes'));
+const OutcomeForm = lazy(() => import('./pages/youth/OutcomeForm'));
+const PublicYouthProfile = lazy(() => import('./pages/common/PublicYouthProfile'));
+const PublicOrganisationProfile = lazy(() => import('./pages/common/PublicOrganisationProfile'));
+const Learners = lazy(() => import('./pages/organisation/Learners'));
+const Team = lazy(() => import('./pages/organisation/Team'));
+const Certificates = lazy(() => import('./pages/organisation/Certificates'));
+const CertificateDesigner = lazy(() => import('./pages/organisation/CertificateDesigner'));
+const PublicCertificateVerification = lazy(() => import('./pages/PublicCertificateVerification'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const CourseCallInvitationToast = lazy(() => import('./components/common/CourseCallInvitationToast'));
+const GroupChatMessageToast = lazy(() => import('./components/common/GroupChatMessageToast'));
 // Route guards 
 const AuthRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -98,7 +91,7 @@ const YouthRoute = ({ children }) => {
 
 const OrgRoute = ({ children }) => {
   const { user, loading } = useAuth();
-  if (loading) return <Loader />;
+  if (loading) return <Loader message="Preparing your organisation workspace..." />;
   if (!user) return <Navigate to="/org/login" />;
   if (!['organisation', 'org_admin', 'staff', 'trainee'].includes(user.role)) {
     return <Navigate to="/org/login" />;
@@ -124,13 +117,18 @@ const AdminRoute = ({ children }) => {
 };
 function App () {
   const location = useLocation();
+  const { user } = useAuth();
   const routeRefreshKey = `${location.pathname}:${location.state?.__refreshNonce || 0}`;
 
   return (
     <>
       <Seo />
-      <CourseCallInvitationToast />
-      <GroupChatMessageToast />
+      {user && (
+        <Suspense fallback={null}>
+          <CourseCallInvitationToast />
+          <GroupChatMessageToast />
+        </Suspense>
+      )}
       <PwaServiceWorkerRegistration />
       <AndroidUpdateNotice />
       <Suspense fallback={<Loader />}>

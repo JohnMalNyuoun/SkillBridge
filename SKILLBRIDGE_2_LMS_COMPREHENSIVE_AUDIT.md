@@ -6,7 +6,7 @@
 
 The most urgent issues are:
 
-1. **Revoked/deactivated user accounts can continue using previously issued web access tokens.** The authorization middleware does not reject inactive or deleted accounts, and web access tokens default to a 30-day lifetime.
+1. **Revoked/deactivated user accounts can contninue using previously issued web access tokens.** The authorization middleware does not reject inactive or deleted accounts, and web access tokens default to a 30-day lifetime.
 2. **The authenticated learner course catalogue returns full course documents, including assessment answer keys.** The learner-safe assessment serializer is used in the classroom endpoint but not in the catalogue endpoint.
 3. **Assignment file submissions, cohort/class targeting, and assignment-specific instructor routing are not enforced end to end.**
 4. **Curriculum edits can remove or alter assessment items that have existing submissions without preserving a reviewable published version.**

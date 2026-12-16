@@ -1,12 +1,12 @@
 import api from './api';
 
-export const getOrgDashboard = async (params) => {
-  const response = await api.get('/org/dashboard', { params });
+export const getOrgDashboard = async (params, config = {}) => {
+  const response = await api.get('/org/dashboard', { ...config, params });
   return response.data;
 };
 
-export const getOrgDashboardOverview = async (params) => {
-  const response = await api.get('/org/dashboard/overview', { params });
+export const getOrgDashboardOverview = async (params, config = {}) => {
+  const response = await api.get('/org/dashboard/overview', { ...config, params });
   return response.data;
 };
 

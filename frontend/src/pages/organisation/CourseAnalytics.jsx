@@ -1,37 +1,23 @@
-import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
-import { getOrgCourses } from '../../services/courseService';
-import { getOrgApplications } from '../../services/applicationService';
-import useAuth from '../../hooks/useAuth';
+import useOrgApplicationsQuery from '../../hooks/useOrgApplicationsQuery';
+import useOrgCoursesQuery from '../../hooks/useOrgCoursesQuery';
 import { resolveImageUrl } from '../../utils/imageUrl';
 
 const CourseAnalytics = () => {
-  const { user } = useAuth();
-  const [courses, setCourses] = useState([]);
-  const [applications, setApplications] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [coursesRes, appsRes] = await Promise.all([
-          getOrgCourses(),
-          getOrgApplications()
-        ]);
-        setCourses(coursesRes.data);
-        setApplications(appsRes.data);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, []);
+  const coursesQuery = useOrgCoursesQuery();
+  const applicationsQuery = useOrgApplicationsQuery();
+  const courses = coursesQuery.data?.data || [];
+  const applications = applicationsQuery.data?.data || [];
+  const loading = coursesQuery.isPending || applicationsQuery.isPending;
 
   if (loading) return <Loader />;
+  const queryError = coursesQuery.isError
+    ? coursesQuery.error?.response?.data?.message || 'Unable to load courses.'
+    : applicationsQuery.isError
+      ? applicationsQuery.error?.response?.data?.message || 'Unable to load applications.'
+      : '';
 
   const stats = [
     { label: 'Total Courses', value: courses.length, key: 'total_courses', color: 'var(--fb-blue)' },
@@ -49,6 +35,7 @@ const CourseAnalytics = () => {
       <Navbar />
 
       {/* Header */}
+      {queryError && <p className="learning-alert" role="alert">{queryError}</p>}
       <div style={{
         background: 'var(--bg-base)',
         padding: '32px 20px 36px'

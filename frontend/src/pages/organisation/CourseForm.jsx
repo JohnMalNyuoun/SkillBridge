@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
+import SkillBridgeLoader from '../../components/common/SkillBridgeLoader';
 import {
   createCourse,
   getOrgCourse,
@@ -10,6 +12,7 @@ import {
   updateCourse
 } from '../../services/courseService';
 import useAuth from '../../hooks/useAuth';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import { clearFormDraft, loadFormDraft, saveFormDraft } from '../../utils/formDraftStorage';
 import {
   COURSE_CATEGORIES,
@@ -51,6 +54,8 @@ const CourseForm = () => {
   const { id: courseId } = useParams();
   const isEditMode = Boolean(courseId);
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const userId = getUserCacheKey(user);
   const ownerId = user?._id || user?.id;
 
   const [form, setForm] = useState(createEmptyCourseForm);
@@ -267,6 +272,15 @@ const CourseForm = () => {
         const response = await createCourse(buildPayload());
         savedCourse = response?.data;
       }
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.private.organisationCourses(userId)
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.private.organisationOverviewRoot(userId)
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.public.root })
+      ]);
       try {
         await clearFormDraft(`course:${ownerId}:${courseId || 'new'}`);
       } catch (draftError) {
@@ -359,7 +373,7 @@ const CourseForm = () => {
             ))}
           </div>
           <span className="course-skeleton__shape course-form-skeleton__action" />
-          <p className="course-form-skeleton__status" role="status">Loading course form…</p>
+          <SkillBridgeLoader message="Loading course form..." size="large" />
         </div>
       </div>
     );

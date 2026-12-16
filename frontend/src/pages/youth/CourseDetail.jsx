@@ -1,71 +1,64 @@
 import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
 import ShareButton from '../../components/common/ShareButton';
 import { getCourse } from '../../services/courseService';
-import { applyForCourse, getMyApplications } from '../../services/applicationService';
+import { applyForCourse } from '../../services/applicationService';
+import useMyApplicationsQuery from '../../hooks/useMyApplicationsQuery';
+import useAuth from '../../hooks/useAuth';
 import { capture } from '../../lib/posthog';
 import { resolveImageUrl } from '../../utils/imageUrl';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 
 const CourseDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-
-  const [course, setCourse] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const userId = getUserCacheKey(user);
+  const courseQuery = useQuery({
+    queryKey: queryKeys.private.course(userId, id),
+    queryFn: ({ signal }) => getCourse(id, { signal }),
+    enabled: Boolean(userId && id),
+    staleTime: 5 * 60 * 1000
+  });
+  const applicationsQuery = useMyApplicationsQuery();
+  const course = courseQuery.data?.data || null;
+  const applications = applicationsQuery.data?.data || [];
+  const application = applications.find((item) => (
+    String(item.course?._id || item.course) === id
+  ));
+  const alreadyApplied = Boolean(application);
+  const applicationStatus = application?.status || '';
+  const loading = courseQuery.isPending;
   const [applying, setApplying] = useState(false);
-  const [answers, setAnswers] = useState([]);
-  const [alreadyApplied, setAlreadyApplied] = useState(false);
-  const [applicationStatus, setApplicationStatus] = useState('');
+  const [answerState, setAnswerState] = useState({ courseId: '', answers: [] });
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [courseRes, appsRes] = await Promise.all([
-          getCourse(id),
-          getMyApplications()
-        ]);
-
-        const fetchedCourse = courseRes.data;
-        setCourse(fetchedCourse);
-
-        capture('course_viewed', {
-          course_id: fetchedCourse._id,
-          course_title: fetchedCourse.title,
-          org_id: fetchedCourse.organisation?._id,
-          org_name: fetchedCourse.organisation?.name
-        });
-
-        // Initialize answers
-        setAnswers(fetchedCourse.applicationQuestions.map(q => ({
-          question: q.question,
-          answer: ''
-        })));
-
-        // Check if already applied
-        const application = appsRes.data.find((app) => (
-          String(app.course?._id || app.course) === id
-        ));
-        setAlreadyApplied(Boolean(application));
-        setApplicationStatus(application?.status || '');
-
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [id]);
+    if (!course) return;
+    capture('course_viewed', {
+      course_id: course._id,
+      course_title: course.title,
+      org_id: course.organisation?._id,
+      org_name: course.organisation?.name
+    });
+  }, [course, id]);
+  const answers = answerState.courseId === id
+    ? answerState.answers
+    : (course?.applicationQuestions || []).map((question) => ({
+      question: question.question,
+      answer: ''
+    }));
 
   const handleAnswerChange = (index, value) => {
     const updated = [...answers];
     updated[index].answer = value;
-    setAnswers(updated);
+    setAnswerState({ courseId: id, answers: updated });
   };
 
   const handleApply = async () => {
@@ -82,8 +75,27 @@ const CourseDetail = () => {
     try {
       const response = await applyForCourse(id, { answers });
       setSuccess('Application submitted successfully!');
-      setAlreadyApplied(true);
-      setApplicationStatus(response?.data?.status || 'submitted');
+      queryClient.setQueryData(queryKeys.private.applications(userId), (current) => (
+        current
+          ? {
+            ...current,
+            data: [response?.data, ...(current.data || []).filter((item) => (
+              String(item.course?._id || item.course) !== id
+            ))]
+          }
+          : current
+      ));
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.private.applications(userId)
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.private.courseCatalogueRoot(userId)
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.private.youthDashboardRoot(userId)
+        })
+      ]);
     } catch (err) {
       setError(err.response?.data?.message || 'Application failed');
     } finally {
@@ -91,12 +103,18 @@ const CourseDetail = () => {
     }
   };
 
-  if (loading) return <Loader />;
+  if (loading) return <Loader message="Loading course details..." />;
+  if (courseQuery.isError) {
+    return <p role="alert">{courseQuery.error?.response?.data?.message || 'Unable to load this course.'}</p>;
+  }
   if (!course) return <div>Course not found</div>;
 
   const isDeadlinePassed = new Date() > new Date(course.applicationDeadline);
   const isFull = course.filledSlots >= course.totalSlots;
-  const canApply = !alreadyApplied && !isDeadlinePassed && !isFull;
+  const canApply = !alreadyApplied
+    && !isDeadlinePassed
+    && !isFull
+    && applicationsQuery.isSuccess;
   const detailImage = resolveImageUrl(course.coverImage);
 
   return (
@@ -431,6 +449,11 @@ const CourseDetail = () => {
             }}>
               {error}
             </div>
+          )}
+          {applicationsQuery.isError && (
+            <p role="alert" style={{ color: 'var(--danger-text)' }}>
+              Application status could not be verified. Reload the page before applying.
+            </p>
           )}
 
           {isDeadlinePassed && (

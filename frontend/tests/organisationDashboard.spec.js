@@ -151,6 +151,31 @@ test('organization dashboard shows scoped metrics, operations, and remains usabl
   expect(hasHorizontalOverflow).toBe(false);
 });
 
+test('organization dashboard uses the walking learner loader while workspace data loads', async ({ page }) => {
+  await authenticateAndMockOrganization(page);
+  let releaseCourseRequest;
+  const courseRequestGate = new Promise((resolve) => {
+    releaseCourseRequest = resolve;
+  });
+  await page.route('**/api/org/courses', async (route) => {
+    await courseRequestGate;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: [course] })
+    });
+  });
+
+  await page.goto('/org/dashboard', { waitUntil: 'domcontentloaded' });
+  try {
+    await expect(page.getByText('Loading your organisation dashboard...')).toBeVisible();
+    await expect(page.locator('.skillbridge-loader__character')).toBeVisible();
+  } finally {
+    releaseCourseRequest();
+  }
+  await expect(page.getByRole('heading', { name: 'Community Learning Organization' })).toBeVisible();
+});
+
 test('organization course listings use square explorer-style cards on desktop and mobile', async ({ page }) => {
   await authenticateAndMockOrganization(page);
   await page.goto('/org/courses');

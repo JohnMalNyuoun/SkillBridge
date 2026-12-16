@@ -1,15 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { keepPreviousData, useQueryClient, useQuery } from '@tanstack/react-query';
 import Navbar from '../../components/common/Navbar';
 import Loader from '../../components/common/Loader';
 import PublishedCourseCard from '../../components/common/PublishedCourseCard';
 import { getAllCourses, addCourseComment } from '../../services/courseService';
-import { getMyApplications } from '../../services/applicationService';
+import useMyApplicationsQuery from '../../hooks/useMyApplicationsQuery';
+import useAuth from '../../hooks/useAuth';
 import { COURSE_CATEGORIES, DELIVERY_MODES } from '../../utils/constants';
-import {
-  COURSE_LEVEL_OPTIONS,
-  filterCourses,
-  sortCourses
-} from '../../utils/courseDiscovery';
+import { COURSE_LEVEL_OPTIONS } from '../../utils/courseDiscovery';
+import { getUserCacheKey, queryKeys } from '../../lib/queryClient';
 import '../../components/learner/learnerWorkspace.css';
 
 const initialFilters = {
@@ -21,42 +20,53 @@ const initialFilters = {
 };
 
 const Courses = () => {
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [appliedCourseIds, setAppliedCourseIds] = useState(new Set());
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const userId = getUserCacheKey(user);
   const [commentDrafts, setCommentDrafts] = useState({});
   const [commentOpen, setCommentOpen] = useState({});
   const [commentingCourseId, setCommentingCourseId] = useState('');
+  const [commentError, setCommentError] = useState('');
   const [filters, setFilters] = useState(initialFilters);
   const [sortBy, setSortBy] = useState('recent');
   const [page, setPage] = useState(1);
-
-  const fetchCourses = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = {};
-      if (filters.search) params.search = filters.search;
-      if (filters.category) params.category = filters.category;
-      if (filters.deliveryMode) params.deliveryMode = filters.deliveryMode;
-
-      const [coursesRes, appsRes] = await Promise.all([
-        getAllCourses(params),
-        getMyApplications()
-      ]);
-      setCourses(coursesRes.data || []);
-      setAppliedCourseIds(new Set((appsRes.data || []).map((application) => (
-        application.course?._id
-      )).filter(Boolean)));
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [filters.search, filters.category, filters.deliveryMode]);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   useEffect(() => {
-    void Promise.resolve().then(fetchCourses);
-  }, [fetchCourses]);
+    const timerId = window.setTimeout(() => {
+      setDebouncedSearch(filters.search.trim());
+    }, 350);
+    return () => window.clearTimeout(timerId);
+  }, [filters.search]);
+
+  const queryParams = useMemo(() => ({
+    page,
+    limit: 12,
+    search: debouncedSearch,
+    category: filters.category,
+    difficultyLevel: filters.level,
+    rating: filters.rating,
+    deliveryMode: filters.deliveryMode,
+    sortBy
+  }), [debouncedSearch, filters, page, sortBy]);
+
+  const coursesQuery = useQuery({
+    queryKey: queryKeys.private.courseCatalogue(userId, queryParams),
+    queryFn: ({ signal }) => getAllCourses(queryParams, { signal }),
+    enabled: Boolean(userId),
+    placeholderData: keepPreviousData,
+    staleTime: 2 * 60 * 1000
+  });
+  const applicationsQuery = useMyApplicationsQuery();
+  const courses = coursesQuery.data?.data?.courses || [];
+  const pagination = coursesQuery.data?.data?.pagination || {
+    page,
+    pageCount: 1,
+    total: 0
+  };
+  const appliedCourseIds = new Set((applicationsQuery.data?.data || [])
+    .map((application) => String(application.course?._id || application.course || ''))
+    .filter(Boolean));
 
   const handleFilter = (event) => {
     setPage(1);
@@ -64,17 +74,29 @@ const Courses = () => {
   };
 
   const updateEngagement = (courseId, updater) => {
-    setCourses((current) => current.map((course) => {
-      if (course._id !== courseId) return course;
-      const engagement = course.engagement || { commentsCount: 0, recentComments: [] };
-      return { ...course, engagement: updater(engagement) };
-    }));
+    queryClient.setQueriesData({
+      queryKey: queryKeys.private.courseCatalogueRoot(userId)
+    }, (current) => {
+      if (!current?.data?.courses) return current;
+      return {
+        ...current,
+        data: {
+          ...current.data,
+          courses: current.data.courses.map((course) => {
+            if (course._id !== courseId) return course;
+            const engagement = course.engagement || { commentsCount: 0, recentComments: [] };
+            return { ...course, engagement: updater(engagement) };
+          })
+        }
+      };
+    });
   };
 
   const handleSubmitComment = async (courseId) => {
     const text = (commentDrafts[courseId] || '').trim();
     if (!text) return;
     setCommentingCourseId(courseId);
+    setCommentError('');
     try {
       const response = await addCourseComment(courseId, text);
       const payload = response.data;
@@ -86,18 +108,14 @@ const Courses = () => {
       setCommentDrafts((current) => ({ ...current, [courseId]: '' }));
       setCommentOpen((current) => ({ ...current, [courseId]: true }));
     } catch (err) {
-      console.error(err);
+      setCommentError(err?.response?.data?.message || 'Unable to add your comment.');
     } finally {
       setCommentingCourseId('');
     }
   };
 
-  const matchingCourses = filterCourses(courses, filters);
-  const sortedCourses = sortCourses(matchingCourses, sortBy);
-  const pageSize = 12;
-  const pageCount = Math.max(1, Math.ceil(sortedCourses.length / pageSize));
+  const pageCount = Math.max(1, pagination.pageCount || 1);
   const currentPage = Math.min(page, pageCount);
-  const pagedCourses = sortedCourses.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <div className="fh-page">
@@ -179,21 +197,50 @@ const Courses = () => {
           </button>
         </section>
 
-        <p className="published-course-count" role="status">
-          {sortedCourses.length} course{sortedCourses.length === 1 ? '' : 's'} found
+        <p className="published-course-count" role="status" aria-live="polite">
+          {coursesQuery.isPending
+            ? 'Loading courses…'
+            : `${pagination.total} course${pagination.total === 1 ? '' : 's'} found`}
+          {coursesQuery.isFetching && !coursesQuery.isPending ? ' Updating results…' : ''}
         </p>
+        {coursesQuery.isError && (
+          <p className="learning-alert" role="alert">
+            {coursesQuery.error?.response?.data?.message || 'Unable to load courses right now.'}
+          </p>
+        )}
+        {applicationsQuery.isError && (
+          <p className="learning-alert" role="status">
+            Application status could not be loaded. Course eligibility will be verified when you apply.
+          </p>
+        )}
+        {commentError && <p className="learning-alert" role="alert">{commentError}</p>}
 
-        {loading ? <Loader /> : pagedCourses.length === 0 ? (
+        {coursesQuery.isPending ? <Loader /> : courses.length === 0 ? (
           <div className="fh-empty">
-            {courses.length === 0 ? 'No active courses are available right now.' : 'No courses match these filters.'}
+            {coursesQuery.isError
+              ? 'Course listings are temporarily unavailable.'
+              : pagination.total === 0 && !debouncedSearch && !filters.category
+                && !filters.deliveryMode && !filters.level && filters.rating === 'all'
+                ? 'No active courses are available right now.'
+                : 'No courses match these filters.'}
           </div>
         ) : (
           <section className="published-course-grid" aria-label="Available courses">
-            {pagedCourses.map((course, index) => {
+            {courses.map((course, index) => {
               const isDeadlinePassed = new Date() > new Date(course.applicationDeadline);
               const isFull = course.filledSlots >= course.totalSlots;
-              const alreadyApplied = appliedCourseIds.has(course._id);
-              const status = alreadyApplied ? 'Applied' : isFull ? 'Full' : isDeadlinePassed ? 'Closed' : 'Open';
+              const alreadyApplied = appliedCourseIds.has(String(course._id));
+              const status = alreadyApplied
+                ? 'Applied'
+                : isFull
+                  ? 'Full'
+                  : isDeadlinePassed
+                    ? 'Closed'
+                    : applicationsQuery.isPending
+                      ? undefined
+                      : applicationsQuery.isError
+                        ? 'Status unavailable'
+                        : 'Open';
               const engagement = course.engagement || { commentsCount: 0, recentComments: [] };
 
               return (

@@ -494,99 +494,66 @@ test.describe("route guards", () => {
       page,
     }) => {
       await authenticateAs(page, "youth");
-      await page.route("**/api/youth/applications", async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            data: [{
-              _id: "application-1",
-              status: "accepted",
-              completionStatus: "enrolled",
-              createdAt: "2026-01-02T00:00:00.000Z",
-              course: {
-                _id: "home-course",
-                title: "My Accepted Course",
-                category: "technology",
-              },
-              organisation: { name: "Learning Organisation" },
-              learningProgress: {
-                completedLessons: [{
-                  lessonId: "lesson-1",
-                  completedAt: "2026-10-01T10:00:00.000Z",
-                }],
-                currentLessonId: "lesson-2",
-                lastAccessedAt: "2026-10-02T10:00:00.000Z",
-              },
-            }],
-          }),
-        });
+      const youthApiRequests = [];
+      page.on("request", (request) => {
+        const pathname = new URL(request.url()).pathname;
+        if (pathname.startsWith("/api/youth/")) youthApiRequests.push(pathname);
       });
-      await page.route("**/api/youth/certificates", async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            data: [{
-              _id: "certificate-1",
-              status: "issued",
-              issueDate: "2026-10-03T10:00:00.000Z",
-              snapshot: { courseTitle: "My Accepted Course" },
-            }],
-          }),
-        });
-      });
-      await page.route("**/api/youth/courses/home-course/classroom", async (route) => {
+      await page.route("**/api/youth/dashboard/summary", async (route) => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
             data: {
-              course: {
-                _id: "home-course",
+              courses: [{
+                applicationId: "application-1",
+                courseId: "home-course",
                 title: "My Accepted Course",
                 coverImage: "",
-                curriculum: [{
-                  id: "section-1",
-                  lessons: [
-                    { id: "lesson-1", title: "Course introduction", contentBlocks: [] },
-                    {
-                      id: "lesson-2",
-                      title: "Your next lesson",
-                      contentBlocks: [{
-                        id: "assessment-1",
-                        type: "assessment",
-                        content: { title: "First quiz", kind: "quiz" },
-                      }],
-                    },
-                  ],
+                organisationName: "Learning Organisation",
+                completionStatus: "enrolled",
+                completionMarkedAt: null,
+                progress: {
+                  completedLessons: 1,
+                  totalLessons: 2,
+                  percent: 50,
+                  lastAccessedAt: "2026-10-02T10:00:00.000Z",
+                  currentLessonTitle: "Your next lesson",
+                },
+              }],
+              upcomingSessions: [{
+                id: "session-1",
+                title: "Upcoming workshop",
+                courseId: "home-course",
+                courseTitle: "My Accepted Course",
+                deliveryType: "physical",
+                startAt: "2099-05-01T10:00:00.000Z",
+              }],
+              upcomingAssessments: [{
+                id: "assessment-1",
+                title: "First quiz",
+                courseId: "home-course",
+                courseTitle: "My Accepted Course",
+                type: "Quiz",
+                dueAt: "2099-05-02T10:00:00.000Z",
+              }],
+              recentActivities: [{
+                id: "certificate-activity-1",
+                title: "Earned a certificate",
+                courseTitle: "My Accepted Course",
+                date: "2026-10-03T10:00:00.000Z",
+                type: "Achievement",
+              }],
+              certificates: {
+                issuedCount: 1,
+                recent: [{
+                  id: "certificate-1",
+                  courseTitle: "My Accepted Course",
+                  issueDate: "2026-10-03T10:00:00.000Z",
                 }],
               },
-              learningProgress: {
-                completedLessons: [{
-                  lessonId: "lesson-1",
-                  completedAt: "2026-10-01T10:00:00.000Z",
-                }],
-                currentLessonId: "lesson-2",
-                lastAccessedAt: "2026-10-02T10:00:00.000Z",
-                assessmentSubmissions: [],
-              },
+              sectionErrors: [],
             },
-          }),
-        });
-      });
-      await page.route("**/api/youth/courses/home-course/sessions", async (route) => {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            data: [{
-              _id: "session-1",
-              title: "Upcoming workshop",
-              deliveryType: "physical",
-              startAt: "2099-05-01T10:00:00.000Z",
-              status: "scheduled",
-            }],
           }),
         });
       });
@@ -609,6 +576,13 @@ test.describe("route guards", () => {
       await expect(page.getByRole("link", { name: "View all my courses" })).toHaveAttribute("href", "/my-courses");
       await expect(page.getByRole("heading", { name: "Explore Courses" })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Latest Updates" })).toHaveCount(0);
+      expect(youthApiRequests.filter((path) => path === "/api/youth/dashboard/summary")).toHaveLength(1);
+      expect(youthApiRequests.some((path) => (
+        path === "/api/youth/applications"
+        || path === "/api/youth/courses/home-course/classroom"
+        || path === "/api/youth/courses/home-course/sessions"
+        || path === "/api/youth/certificates"
+      ))).toBe(false);
       for (const [width, statColumns] of [[1280, 4], [768, 4], [390, 2]]) {
         await page.setViewportSize({ width, height: 900 });
         await expect.poll(() => page.locator(".learning-dashboard__stats").evaluate((element) => (
@@ -619,6 +593,70 @@ test.describe("route guards", () => {
         ))).toBeLessThan(2);
       }
       expect(page.pageErrors).toEqual([]);
+    });
+
+    test("student home shell stays available when optional summary sections fail", async ({
+      page,
+    }) => {
+      await authenticateAs(page, "youth");
+      let releaseSummary;
+      let summaryRequestedResolve;
+      const summaryRequested = new Promise((resolve) => {
+        summaryRequestedResolve = resolve;
+      });
+      await page.route("**/api/youth/dashboard/summary", async (route) => {
+        summaryRequestedResolve();
+        await new Promise((resolve) => {
+          releaseSummary = resolve;
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              courses: [{
+                applicationId: "application-1",
+                courseId: "home-course",
+                title: "My Accepted Course",
+                coverImage: "",
+                organisationName: "Learning Organisation",
+                completionStatus: "enrolled",
+                progress: {
+                  completedLessons: 0,
+                  totalLessons: 1,
+                  percent: 0,
+                  lastAccessedAt: null,
+                  currentLessonTitle: "",
+                },
+              }],
+              upcomingSessions: [],
+              upcomingAssessments: [],
+              recentActivities: [],
+              certificates: { issuedCount: 0, recent: [] },
+              sectionErrors: [{
+                section: "sessions",
+                message: "Upcoming classroom sessions could not be loaded.",
+              }],
+            },
+          }),
+        });
+      });
+
+      await page.goto("/home");
+      await summaryRequested;
+      try {
+        await expect(page.getByRole("heading", {
+          name: "Welcome back, Playwright User",
+        })).toBeVisible();
+      } finally {
+        releaseSummary();
+      }
+
+      await expect(page.getByRole("heading", { name: "Welcome back, Playwright User" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "My Accepted Course" })).toBeVisible();
+      await expect(page.getByRole("status")).toContainText(
+        "Upcoming classroom sessions could not be loaded."
+      );
     });
 
     test("youth profile uses a flat social profile layout", async ({ page }) => {
@@ -797,24 +835,27 @@ test.describe("route guards", () => {
     }) => {
       await authenticateAs(page, "youth");
       let broadcastsRequested = false;
-      await page.route("**/api/youth/courses", async (route) => {
+      await page.route("**/api/youth/courses**", async (route) => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
-            data: [
-              {
-                _id: "courses-page-course",
-                title: "Dedicated Course Listing",
-                description: "Only courses belong on this page.",
-                createdAt: "2026-01-02T00:00:00.000Z",
-                applicationDeadline: "2099-01-01",
-                filledSlots: 0,
-                totalSlots: 10,
-                organisation: { _id: "courses-org", name: "Community Organisation" },
-                engagement: { reactionsCount: 0, commentsCount: 0, recentComments: [] },
-              },
-            ],
+            data: {
+              courses: [
+                {
+                  _id: "courses-page-course",
+                  title: "Dedicated Course Listing",
+                  description: "Only courses belong on this page.",
+                  createdAt: "2026-01-02T00:00:00.000Z",
+                  applicationDeadline: "2099-01-01",
+                  filledSlots: 0,
+                  totalSlots: 10,
+                  organisation: { _id: "courses-org", name: "Community Organisation" },
+                  engagement: { reactionsCount: 0, commentsCount: 0, recentComments: [] },
+                },
+              ],
+              pagination: { page: 1, limit: 12, total: 1, pageCount: 1 },
+            },
           }),
         });
       });
